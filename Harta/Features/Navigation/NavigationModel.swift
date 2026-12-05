@@ -31,6 +31,7 @@ final class NavigationModel: Identifiable {
     @ObservationIgnored private var lastFixAt: Date?
     @ObservationIgnored private var previousIdleTimerDisabled = false
     @ObservationIgnored private var ownsIdleTimer = false
+    @ObservationIgnored private var hasStarted = false
 
     init(destination: Place, mode: TravelMode, preferences: UserDefaults = .standard) {
         self.destination = destination
@@ -56,6 +57,19 @@ final class NavigationModel: Identifiable {
         }
     }
     var turnDistance: String? { state?.currentProgress.map { Self.distance($0.distanceToNextManeuver) } }
+    var secondaryInstruction: String? { state?.currentVisualInstruction?.secondaryContent?.text }
+    var maneuverDistanceMeters: Double? {
+        guard let meters = state?.currentProgress?.distanceToNextManeuver, meters.isFinite, meters >= 0 else { return nil }
+        return meters
+    }
+    var remainingDistanceMeters: Double? {
+        guard let meters = state?.currentProgress?.distanceRemaining, meters.isFinite, meters >= 0 else { return nil }
+        return meters
+    }
+    var remainingDurationSeconds: Double? {
+        guard let seconds = state?.currentProgress?.durationRemaining, seconds.isFinite, seconds >= 0 else { return nil }
+        return seconds
+    }
     var remaining: String? {
         guard let progress = state?.currentProgress,
               progress.durationRemaining.isFinite, progress.durationRemaining >= 0 else { return nil }
@@ -68,14 +82,20 @@ final class NavigationModel: Identifiable {
         if case .deviation = deviation { return true }
         return false
     }
-    static func distance(_ meters: Double) -> String {
+    nonisolated static func distance(_ meters: Double) -> String {
         guard meters.isFinite else { return "—" }
         if meters < 1000 { return "\(max(0, meters).rounded().formatted(.number.precision(.fractionLength(0)))) m" }
         return "\((meters / 1000).formatted(.number.precision(.fractionLength(1)))) km"
     }
 
+    func startIfNeeded() {
+        guard !hasStarted else { return }
+        start()
+    }
+
     func start() {
         stop()
+        hasStarted = true
         isPreparing = true; arrived = false; errorMessage = nil; gpsMessage = nil
         lastFixAt = nil; state = nil; followsLocation = true
         map.focus(on: destination)
@@ -202,6 +222,7 @@ final class NavigationModel: Identifiable {
         if ownsIdleTimer { UIApplication.shared.isIdleTimerDisabled = previousIdleTimerDisabled; ownsIdleTimer = false }
     }
     func stop() {
+        hasStarted = false
         generation = UUID()
         stateTask?.cancel(); stateTask = nil
         routeUpdatesTask?.cancel(); routeUpdatesTask = nil

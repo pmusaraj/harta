@@ -1,0 +1,218 @@
+import CarPlay
+import CoreLocation
+@preconcurrency import MapLibre
+import UIKit
+
+/// Hosts the MapLibre map view inside CarPlay's `CPWindow` and mirrors Harta's styles, routes, and live EV pins.
+@MainActor
+final class CarPlayMapViewController: UIViewController {
+    private let mapModel = MapModel()
+    private let directionsModel = DirectionsModel()
+    private lazy var coordinator = MapCoordinator(model: mapModel) { _ in }
+    private var mapView: MLNMapView?
+    private var selectedPlace: Place?
+    private var userCoordinate: CLLocationCoordinate2D?
+    private var liveEVStations: [EVStationAvailability] = []
+    private var showEVLayer = false
+    private var lastAppliedStyleURL: URL?
+    private var defaultsObserver: NSObjectProtocol?
+
+    var centerCoordinate: CLLocationCoordinate2D {
+        mapView?.centerCoordinate ?? CLLocationCoordinate2D(latitude: mapModel.latitude, longitude: mapModel.longitude)
+    }
+
+    var zoomLevel: Double {
+        mapView?.zoomLevel ?? mapModel.zoom
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+
+        let isDark = traitCollection.userInterfaceStyle == .dark
+        coordinator.isDarkStyle = isDark
+        let initialStyleURL = currentStyleURL(isDark: isDark)
+        lastAppliedStyleURL = initialStyleURL
+
+        let view = MLNMapView(frame: view.bounds, styleURL: initialStyleURL)
+        view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.delegate = coordinator
+        view.setCenter(
+            CLLocationCoordinate2D(latitude: mapModel.latitude, longitude: mapModel.longitude),
+            zoomLevel: mapModel.zoom,
+            animated: false
+        )
+        view.isPitchEnabled = false
+        view.isRotateEnabled = false
+        view.compassView.isHidden = true
+        view.logoView.isHidden = true
+        view.attributionButton.isHidden = true
+        view.automaticallyAdjustsContentInset = false
+
+        self.view.addSubview(view)
+        mapView = view
+
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (controller: CarPlayMapViewController, _) in
+            controller.refreshMapAppearance()
+        }
+        defaultsObserver = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification,
+            object: UserDefaults.standard,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.refreshMapAppearance()
+            }
+        }
+
+        renderCurrentOverlaysAndAnnotations()
+    }
+
+    func focus(on place: Place) {
+        selectedPlace = place
+        mapModel.focus(on: place)
+        mapView?.setCenter(place.coordinate, zoomLevel: 16, animated: true)
+        renderCurrentOverlaysAndAnnotations()
+    }
+
+    func clearSelection() {
+        selectedPlace = nil
+        renderCurrentOverlaysAndAnnotations()
+    }
+
+    func locate(_ coordinate: CLLocationCoordinate2D, zoom: Double = 15, animated: Bool = true) {
+        userCoordinate = coordinate
+        mapModel.locate(coordinate)
+        if let mapView {
+            let targetZoom = max(mapView.zoomLevel, zoom)
+            mapView.setCenter(coordinate, zoomLevel: targetZoom, animated: animated)
+        }
+        renderCurrentOverlaysAndAnnotations()
+    }
+
+    func pan(by translation: CGPoint) {
+        guard let mapView else { return }
+        let targetScreenPoint = CGPoint(
+            x: mapView.bounds.midX - translation.x,
+            y: mapView.bounds.midY - translation.y
+        )
+        let nextCenter = mapView.convert(targetScreenPoint, toCoordinateFrom: mapView)
+        mapView.setCenter(nextCenter, animated: false)
+    }
+
+    func pan(in direction: CPMapTemplate.PanDirection) {
+        guard let mapView else { return }
+        let dx: CGFloat = if direction.contains(.left) {
+            -mapView.bounds.width * 0.25
+        } else if direction.contains(.right) {
+            mapView.bounds.width * 0.25
+        } else {
+            0
+        }
+        let dy: CGFloat = if direction.contains(.up) {
+            -mapView.bounds.height * 0.25
+        } else if direction.contains(.down) {
+            mapView.bounds.height * 0.25
+        } else {
+            0
+        }
+        guard dx != 0 || dy != 0 else { return }
+        let targetScreenPoint = CGPoint(x: mapView.bounds.midX + dx, y: mapView.bounds.midY + dy)
+        let nextCenter = mapView.convert(targetScreenPoint, toCoordinateFrom: mapView)
+        mapView.setCenter(nextCenter, animated: true)
+    }
+
+    func zoom(by scale: CGFloat) {
+        guard let mapView, scale > 0 else { return }
+        let nextZoom = max(2.0, min(19.0, mapView.zoomLevel + log2(scale)))
+        mapView.setZoomLevel(nextZoom, animated: false)
+    }
+
+    func zoomIn() {
+        guard let mapView else { return }
+        mapView.setZoomLevel(min(19.0, mapView.zoomLevel + 1.0), animated: true)
+    }
+
+    func zoomOut() {
+        guard let mapView else { return }
+        mapView.setZoomLevel(max(2.0, mapView.zoomLevel - 1.0), animated: true)
+    }
+
+    func showRoute(_ route: MapRoute?, fitBounds: Bool, animated: Bool = true) {
+        if let route {
+            directionsModel.showNavigationGeometry(route.points)
+        } else {
+            directionsModel.clear()
+        }
+        guard let mapView else { return }
+        coordinator.fitsRouteCamera = false
+        coordinator.updateRoute(on: mapView, directions: directionsModel, animated: animated)
+
+        if fitBounds, let route, !route.points.isEmpty {
+            var coordinates = route.points.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
+            if coordinates.count == 1, let first = coordinates.first {
+                mapView.setCenter(first, zoomLevel: 16, animated: animated)
+            } else {
+                let polyline = MLNPolyline(coordinates: &coordinates, count: UInt(coordinates.count))
+                mapView.setVisibleCoordinateBounds(
+                    polyline.overlayBounds,
+                    edgePadding: UIEdgeInsets(top: 64, left: 64, bottom: 48, right: 64),
+                    animated: animated,
+                    completionHandler: nil
+                )
+            }
+        }
+    }
+
+    func updateUserLocation(_ coordinate: CLLocationCoordinate2D?) {
+        userCoordinate = coordinate
+        renderCurrentOverlaysAndAnnotations()
+    }
+
+    func updateLiveEVStations(_ stations: [EVStationAvailability], showEVLayer: Bool) {
+        liveEVStations = stations
+        self.showEVLayer = showEVLayer
+        renderCurrentOverlaysAndAnnotations()
+    }
+
+    func teardown() {
+        if let defaultsObserver {
+            NotificationCenter.default.removeObserver(defaultsObserver)
+            self.defaultsObserver = nil
+        }
+        mapView?.delegate = nil
+    }
+
+    // MARK: - Private
+
+    private func currentStyleURL(isDark: Bool) -> URL? {
+        let raw = UserDefaults.standard.string(forKey: MapStyle.preferenceKey) ?? MapStyle.everyday.rawValue
+        let style = MapStyle(rawValue: raw) ?? .everyday
+        return style.url(isDark: isDark)
+    }
+
+    private func refreshMapAppearance() {
+        let isDark = traitCollection.userInterfaceStyle == .dark
+        let nextStyleURL = currentStyleURL(isDark: isDark)
+        coordinator.isDarkStyle = isDark
+        if let mapView, nextStyleURL != lastAppliedStyleURL {
+            lastAppliedStyleURL = nextStyleURL
+            mapView.styleURL = nextStyleURL
+        }
+        renderCurrentOverlaysAndAnnotations()
+    }
+
+    private func renderCurrentOverlaysAndAnnotations() {
+        guard let mapView else { return }
+        let isDark = traitCollection.userInterfaceStyle == .dark
+        coordinator.overlaySelection = showEVLayer ? MapOverlay.chargers.rawValue : 0
+        coordinator.updateOverlays(on: mapView)
+        coordinator.updateAnnotations(
+            on: mapView,
+            selected: selectedPlace,
+            user: userCoordinate,
+            isDark: isDark,
+            saved: FamilyMapStore.shared.activeStore.places
+        )
+        coordinator.updateLiveEVChargers(on: mapView, stations: liveEVStations, isDark: isDark)
+    }
+}

@@ -18,6 +18,7 @@
 		127ED73BCAB488464EDF9648 /* harta-quiet-light.json in Resources */ = {isa = PBXBuildFile; fileRef = 36032EBCA0C44A40DC364E87 /* harta-quiet-light.json */; };
 		163855608F33174EF535CA8D /* StadiaResponse.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA0E575F5426B3A3AB612C08 /* StadiaResponse.swift */; };
 		1672A62F00FA4EBD6160CA79 /* MapLibre in Frameworks */ = {isa = PBXBuildFile; productRef = 6E12D781C4A58F7F36148B09 /* MapLibre */; };
+		1E67FA3E41CB7DC0506A0165 /* NavigationSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = C01834BF976FB87959271F13 /* NavigationSession.swift */; };
 		1FAE1B23A5A0F0C8E2828563 /* NearbyChargersModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07A7CB7EB306CF1CEB5D2B29 /* NearbyChargersModel.swift */; };
 		20B332993F7153D934F29514 /* MapScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8E57F55082306DEF50B343B /* MapScreen.swift */; };
 		2125630C9241120C9CF6C87E /* MapCoordinator+Overlays.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF9F7305E4BDEC2F17D7DB7D /* MapCoordinator+Overlays.swift */; };
@@ -66,6 +67,7 @@
 		64E9D9FEBCFD20196C1EF2E1 /* MapEVAvailabilityModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 120104D1A7466E3D05A0BD01 /* MapEVAvailabilityModel.swift */; };
 		65A724654D22CF965F4D75F7 /* FamilyMapStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5DDB87475212410AD93FB11 /* FamilyMapStore.swift */; };
 		66C97C59CAF908E6A4FE3DC7 /* CloudKitEnvironmentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 849A7F8B420EF04277836737 /* CloudKitEnvironmentTests.swift */; };
+		687D6935A096B9E73D1ABC8B /* CarPlaySceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = C682876286E29784BFFFAC0E /* CarPlaySceneDelegate.swift */; };
 		6A332BE58C02EDAA5C91CA5A /* VoiceCommandModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6008426F0DEE7CC38DE0109 /* VoiceCommandModel.swift */; };
 		6E4C5F00CE0FA77D965C01FC /* VoiceCommandError.swift in Sources */ = {isa = PBXBuildFile; fileRef = 968906B0778F4544BF49AFD7 /* VoiceCommandError.swift */; };
 		6EA4760B00742DEEBDC9B53F /* CloudKitEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B25A47922C67C304A444A7C /* CloudKitEnvironment.swift */; };
@@ -75,6 +77,7 @@
 		7845EF68AD2375A798D51268 /* VoiceCommandTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5473718316509FD8C4B334F7 /* VoiceCommandTests.swift */; };
 		79E901E5DC0C93D2B8C01689 /* PlaceMapAnnotation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EE4D1CA9F80110AD5F67EBD /* PlaceMapAnnotation.swift */; };
 		7D003C706710094ED5F975B7 /* MapCoordinator+EVChargers.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE132D17C8FDA1DC0C5353BD /* MapCoordinator+EVChargers.swift */; };
+		7F8B327FDA9B290E6DF4EEC0 /* CarPlayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D74D7B60B2C40FD08EF6BF1 /* CarPlayTests.swift */; };
 		8373C1D8540CEFAC4D581721 /* PlaceMerge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E2E1299EC4FE0B17FBF8DE2 /* PlaceMerge.swift */; };
 		8487F47AD5F370A5AB0744A5 /* harta-walking-light.json in Resources */ = {isa = PBXBuildFile; fileRef = 0D855CCEE6424C5A9444572E /* harta-walking-light.json */; };
 		86F487B539F52B4BD61417BE /* FamilyMapTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1EAF8F46264D16FE266AAA3 /* FamilyMapTests.swift */; };
@@ -117,6 +120,7 @@
 		B9D134F4685CB6A04755B240 /* LocationServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FC274261D505970263F609B /* LocationServiceTests.swift */; };
 		BA5AAA27BB882A4ADB139B78 /* EVAvailabilityModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 933FDC409EDB00471143BDF2 /* EVAvailabilityModel.swift */; };
 		BCA1E1764454FE94BEEBC012 /* PlaceRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC14DA61EF80E7FE132E281D /* PlaceRow.swift */; };
+		BE66F9D735B888D63EDA201D /* CarPlayTemplateCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB588D104CA292AEAB304C1A /* CarPlayTemplateCoordinator.swift */; };
 		C129262A5658835256BE8654 /* Place.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3ADB44B699DD12D0049E47F3 /* Place.swift */; };
 		C1E8A9F2C5AA464A40269A1C /* VoiceCommandModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E8D8E0913D73F49D5E34AD4 /* VoiceCommandModelTests.swift */; };
 		C249D6836C39608F82128390 /* SavedPlacesStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 021D232EFC03405959A14E34 /* SavedPlacesStoreTests.swift */; };
@@ -135,7 +139,9 @@
 		D56E9C6A5D696F744E9129D0 /* SymbolCatalog.json in Resources */ = {isa = PBXBuildFile; fileRef = 9A9958E05BBAA1AD55A4F23D /* SymbolCatalog.json */; };
 		D5E6CA2A259FAC862D3C82AD /* MapOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = C537A1E9D3D2C02793B854EF /* MapOverlay.swift */; };
 		D7ECAB67F3957B083565E3E8 /* SettingsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBC773BE227A0ACDDF6D1045 /* SettingsSheet.swift */; };
+		DBE6858347301D9467974597 /* CarPlayMapViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50B9CBF1A949669F54C3F250 /* CarPlayMapViewController.swift */; };
 		DCA68CE9B97FAC0A1BECBEA1 /* ValhallaResponse.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE6C576DCA4F310165F478D5 /* ValhallaResponse.swift */; };
+		DE09CE547BE4D036FEEDB954 /* CarPlayNavigationFormatting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F5D311DCB5416AADF864ED2 /* CarPlayNavigationFormatting.swift */; };
 		E5C9ECE9E7B1ACC896AB0998 /* VoiceTranscribing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2742DC5D77E840BFC4CE4355 /* VoiceTranscribing.swift */; };
 		E72693410D90D47BFB9BD53A /* SavedPlaceResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E9BA659E5A9E12A5F35CFA0 /* SavedPlaceResolver.swift */; };
 		EE00C8E89A8B69306FFBB642 /* harta-explore-dark.json in Resources */ = {isa = PBXBuildFile; fileRef = 5B5CA8351B6DC9BFD42E2D14 /* harta-explore-dark.json */; };
@@ -196,6 +202,7 @@
 		1843F06EC50D1C031AFE3C44 /* harta-explore-light.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "harta-explore-light.json"; sourceTree = "<group>"; };
 		1A1162AA504354DD5C5E59EA /* EVConnectorStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EVConnectorStatus.swift; sourceTree = "<group>"; };
 		1A988123C3DDE0D5618EAF84 /* GeneratedVoiceCommand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeneratedVoiceCommand.swift; sourceTree = "<group>"; };
+		1F5D311DCB5416AADF864ED2 /* CarPlayNavigationFormatting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarPlayNavigationFormatting.swift; sourceTree = "<group>"; };
 		23BACD311E15AE3F0AE521CC /* EssentialKind.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EssentialKind.swift; sourceTree = "<group>"; };
 		26A90D272522A0AE7EF681B6 /* SearchModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchModelTests.swift; sourceTree = "<group>"; };
 		2742DC5D77E840BFC4CE4355 /* VoiceTranscribing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceTranscribing.swift; sourceTree = "<group>"; };
@@ -219,6 +226,8 @@
 		4E9BA659E5A9E12A5F35CFA0 /* SavedPlaceResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedPlaceResolver.swift; sourceTree = "<group>"; };
 		4EF0BA00B91C75239ED4F698 /* SavedPlaceTint.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedPlaceTint.swift; sourceTree = "<group>"; };
 		4FCCA4952664610085B6284E /* NavigationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationTests.swift; sourceTree = "<group>"; };
+		50B9CBF1A949669F54C3F250 /* CarPlayMapViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarPlayMapViewController.swift; sourceTree = "<group>"; };
+		5152D79088BE3E128D005497 /* HartaCarPlaySimulator.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = HartaCarPlaySimulator.entitlements; sourceTree = "<group>"; };
 		51D9EA46F3F3C9130B1CBD9D /* LocationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationService.swift; sourceTree = "<group>"; };
 		5473718316509FD8C4B334F7 /* VoiceCommandTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceCommandTests.swift; sourceTree = "<group>"; };
 		56528F7B5DE3B67E7C3058D7 /* MapCoordinator+Routes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MapCoordinator+Routes.swift"; sourceTree = "<group>"; };
@@ -243,6 +252,7 @@
 		78BE03A1C181FB8363EA529A /* SavedPlaceIconCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedPlaceIconCell.swift; sourceTree = "<group>"; };
 		797E3691FDD7696D7E7E2588 /* TestLocationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestLocationManager.swift; sourceTree = "<group>"; };
 		7C2E222D6E4618F59ACEC26E /* PlaceSearchRanking.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceSearchRanking.swift; sourceTree = "<group>"; };
+		7D74D7B60B2C40FD08EF6BF1 /* CarPlayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarPlayTests.swift; sourceTree = "<group>"; };
 		7E21E272D904C77710773717 /* NavigationControlsBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationControlsBar.swift; sourceTree = "<group>"; };
 		7E2E1299EC4FE0B17FBF8DE2 /* PlaceMerge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceMerge.swift; sourceTree = "<group>"; };
 		7F293099B3961017A222654E /* VoiceFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceFlowTests.swift; sourceTree = "<group>"; };
@@ -287,11 +297,14 @@
 		BBC773BE227A0ACDDF6D1045 /* SettingsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsSheet.swift; sourceTree = "<group>"; };
 		BD3BC21D34AA5554906D2093 /* EVAvailabilityError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EVAvailabilityError.swift; sourceTree = "<group>"; };
 		BEE9CB59A000DF3B8D33A416 /* CloudSharePresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudSharePresentation.swift; sourceTree = "<group>"; };
+		C01834BF976FB87959271F13 /* NavigationSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationSession.swift; sourceTree = "<group>"; };
 		C44A04B25E19009944FC9E6D /* MapControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapControls.swift; sourceTree = "<group>"; };
 		C537A1E9D3D2C02793B854EF /* MapOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapOverlay.swift; sourceTree = "<group>"; };
 		C5431E91A6DAD47CC4DC5814 /* harta-everyday-dark.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "harta-everyday-dark.json"; sourceTree = "<group>"; };
+		C682876286E29784BFFFAC0E /* CarPlaySceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarPlaySceneDelegate.swift; sourceTree = "<group>"; };
 		CA0E575F5426B3A3AB612C08 /* StadiaResponse.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StadiaResponse.swift; sourceTree = "<group>"; };
 		CA12A390CD0B1AFB07BA5DB8 /* LocationFix.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationFix.swift; sourceTree = "<group>"; };
+		CB588D104CA292AEAB304C1A /* CarPlayTemplateCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarPlayTemplateCoordinator.swift; sourceTree = "<group>"; };
 		CBDE8D31475D6C36258B3491 /* AppleVoiceCommandExtractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleVoiceCommandExtractor.swift; sourceTree = "<group>"; };
 		D08B71AB5DD7E99575C7BCC9 /* ControlledRouteService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlledRouteService.swift; sourceTree = "<group>"; };
 		D1136A53386210F2A75826A8 /* MapLayersSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapLayersSheet.swift; sourceTree = "<group>"; };
@@ -417,6 +430,7 @@
 		5758BCE68FF6471C9C367D17 /* Features */ = {
 			isa = PBXGroup;
 			children = (
+				7F6C5455856A448EE06BA297 /* CarPlay */,
 				1D8CD29F0FD4E6C116918C52 /* Directions */,
 				8EAAF5927148A0F3BC7C4BF8 /* EV */,
 				EDE9693F179DF03A741F83F6 /* Map */,
@@ -461,6 +475,17 @@
 			path = Places;
 			sourceTree = "<group>";
 		};
+		7F6C5455856A448EE06BA297 /* CarPlay */ = {
+			isa = PBXGroup;
+			children = (
+				50B9CBF1A949669F54C3F250 /* CarPlayMapViewController.swift */,
+				1F5D311DCB5416AADF864ED2 /* CarPlayNavigationFormatting.swift */,
+				C682876286E29784BFFFAC0E /* CarPlaySceneDelegate.swift */,
+				CB588D104CA292AEAB304C1A /* CarPlayTemplateCoordinator.swift */,
+			);
+			path = CarPlay;
+			sourceTree = "<group>";
+		};
 		81996998DCD87BE9A9EB9DC4 /* HartaUITests */ = {
 			isa = PBXGroup;
 			children = (
@@ -489,6 +514,7 @@
 		963969E239AA904D9BA3140C /* HartaTests */ = {
 			isa = PBXGroup;
 			children = (
+				7D74D7B60B2C40FD08EF6BF1 /* CarPlayTests.swift */,
 				849A7F8B420EF04277836737 /* CloudKitEnvironmentTests.swift */,
 				B8E2E39BBB204ECBC5406DB3 /* CombinedSearchService.swift */,
 				9C918390A079696FA0DF0015 /* CombinedSearchTests.swift */,
@@ -562,6 +588,7 @@
 				EC252961D0C07070FFCDD080 /* NavigationModel.swift */,
 				F2405EC1490CA84D075A47BA /* NavigationNetwork.swift */,
 				E05B55CC122508CFFDAC8B69 /* NavigationScreen.swift */,
+				C01834BF976FB87959271F13 /* NavigationSession.swift */,
 			);
 			path = Navigation;
 			sourceTree = "<group>";
@@ -613,6 +640,7 @@
 				F4354F6818F42E4B5EDEF577 /* Assets.xcassets */,
 				EC0A142D22C3C1DB77C08D12 /* Ferrostar-LICENSE.txt */,
 				B90BB5839EE1D4C11C91A35A /* Harta.entitlements */,
+				5152D79088BE3E128D005497 /* HartaCarPlaySimulator.entitlements */,
 				D93C435E790DB68F874FB6E1 /* Info.plist */,
 				D64C855D783D0F0465420994 /* MapLibre-LICENSE.txt */,
 				FE88E990ED20C759E002D3BC /* PrivacyInfo.xcprivacy */,
@@ -814,6 +842,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				7F8B327FDA9B290E6DF4EEC0 /* CarPlayTests.swift in Sources */,
 				66C97C59CAF908E6A4FE3DC7 /* CloudKitEnvironmentTests.swift in Sources */,
 				909197C0717FB28EAEB63A93 /* CombinedSearchService.swift in Sources */,
 				23C97C845FDBF6BCFEBD41D8 /* CombinedSearchTests.swift in Sources */,
@@ -851,6 +880,10 @@
 				C92CC36A7EBD8972F3DA9F5A /* AppleSpeechTranscriber.swift in Sources */,
 				AE70F8B7E13A9DFB4A4E0785 /* AppleVoiceCommandExtractor.swift in Sources */,
 				983068EAD62944CB837B7CE8 /* BasicVoiceCommandParser.swift in Sources */,
+				DBE6858347301D9467974597 /* CarPlayMapViewController.swift in Sources */,
+				DE09CE547BE4D036FEEDB954 /* CarPlayNavigationFormatting.swift in Sources */,
+				687D6935A096B9E73D1ABC8B /* CarPlaySceneDelegate.swift in Sources */,
+				BE66F9D735B888D63EDA201D /* CarPlayTemplateCoordinator.swift in Sources */,
 				F2999C83367455450D5E9E78 /* CheckEVAvailabilityButton.swift in Sources */,
 				6EA4760B00742DEEBDC9B53F /* CloudKitEnvironment.swift in Sources */,
 				21B56B1E1B8997A0A79CEDB7 /* CloudSharePresentation.swift in Sources */,
@@ -897,6 +930,7 @@
 				CB383B2451BCCE4FBF3E50E9 /* NavigationModel.swift in Sources */,
 				4254963AE825398073FEFE81 /* NavigationNetwork.swift in Sources */,
 				2A31306B70252E67B0E0B3E4 /* NavigationScreen.swift in Sources */,
+				1E67FA3E41CB7DC0506A0165 /* NavigationSession.swift in Sources */,
 				123075BD8B16705BE9E67F6A /* NearbyChargerRow.swift in Sources */,
 				1FAE1B23A5A0F0C8E2828563 /* NearbyChargersModel.swift in Sources */,
 				A9157F257A6E451C5B5CC3E7 /* NearbyChargersSheet.swift in Sources */,
@@ -1013,12 +1047,12 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Harta/Resources/Harta.entitlements;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Harta/Resources/HartaCarPlaySimulator.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				INFOPLIST_FILE = Harta/Resources/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Harta;
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Show your position and provide turn-by-turn guidance while you navigate.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Use your microphone for on-device voice search and directions. Audio is not saved or uploaded.";
-				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -1070,12 +1104,12 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Harta/Resources/Harta.entitlements;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Harta/Resources/HartaCarPlaySimulator.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				INFOPLIST_FILE = Harta/Resources/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Harta;
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Show your position and provide turn-by-turn guidance while you navigate.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Use your microphone for on-device voice search and directions. Audio is not saved or uploaded.";
-				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";

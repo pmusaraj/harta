@@ -10,7 +10,8 @@ struct MapScreen: View {
     @State private var search = SearchModel()
     @State private var recents = RecentPlacesStore()
     @State private var searching = false
-    @State private var isNavigating = false
+    @State private var navigationSession = NavigationSession.shared
+    @State private var presentedNavigation: NavigationModel?
     @State private var placeDetent: PresentationDetent = .height(320)
     @State private var sheet: MapSheet?
     @State private var pendingPlace: Place?
@@ -24,6 +25,7 @@ struct MapScreen: View {
     @State private var showLocationError = false
     @Environment(\.scenePhase) private var scenePhase
 
+    private var isNavigating: Bool { navigationSession.isNavigating }
     private var shouldSync: Bool { scenePhase == .active && !isNavigating }
 
     var body: some View {
@@ -130,8 +132,9 @@ struct MapScreen: View {
                         if let place = model.selectedPlace {
                             PlaceSheet(place: place, initialAvailability: selectedEVStation,
                                        onAvailabilityLoaded: { mapEV.record($0) },
+                                       onStartNavigation: startNavigation,
                                        store: saved, directionsModel: directions,
-                                       location: location, detent: $placeDetent, isNavigating: $isNavigating)
+                                       location: location, detent: $placeDetent)
                                 .presentationDetents([.height(320), .medium, .large], selection: $placeDetent)
                         }
                     case .layers:
@@ -153,6 +156,12 @@ struct MapScreen: View {
                     }
                 }
                 .presentationBackgroundInteraction(.enabled)
+            }
+            .fullScreenCover(item: $presentedNavigation, onDismiss: handleNavigationDismiss) { navigation in
+                NavigationScreen(model: navigation)
+            }
+            .onChange(of: navigationSession.activeNavigation?.id) { _, _ in
+                syncPresentedNavigation()
             }
             .task {
                 if model.beginStartupLocation() { location.startTracking(requestPermission: true) }
@@ -311,9 +320,36 @@ struct MapScreen: View {
         sheet = nil
     }
 
+    private func startNavigation(to destination: Place, mode: TravelMode) {
+        searching = false
+        sheet = nil
+        navigationSession.start(destination: destination, mode: mode)
+    }
+
+    private func syncPresentedNavigation() {
+        if let active = navigationSession.activeNavigation {
+            if sheet == nil {
+                presentedNavigation = active
+            } else {
+                sheet = nil
+            }
+        } else {
+            presentedNavigation = nil
+        }
+    }
+
+    private func handleNavigationDismiss() {
+        if navigationSession.activeNavigation != nil {
+            navigationSession.stop()
+        }
+    }
+
     private func finishDismissal() {
-        isNavigating = false
         directions.clear()
+        if let active = navigationSession.activeNavigation {
+            presentedNavigation = active
+            return
+        }
         if let place = pendingPlace {
             pendingPlace = nil
             pendingSheet = nil

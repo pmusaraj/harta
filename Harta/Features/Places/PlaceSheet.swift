@@ -5,16 +5,15 @@ struct PlaceSheet: View {
     let place: Place
     var initialAvailability: EVStationAvailability? = nil
     var onAvailabilityLoaded: ((EVStationAvailability) -> Void)? = nil
+    var onStartNavigation: ((Place, TravelMode) -> Void)? = nil
     @Bindable var store: SavedPlacesStore
     @Bindable var directionsModel: DirectionsModel
     let location: LocationService
     @Binding var detent: PresentationDetent
-    @Binding var isNavigating: Bool
     @State private var lastEstimateFix: LocationFix?
     @State private var showError = false
     @State private var showingRename = false
     @State private var editedName = ""
-    @State private var activeNavigation: NavigationModel?
     @State private var editingIconFor: Place?
     @State private var evAvailability = EVAvailabilityModel()
     @Environment(\.dismiss) private var dismiss
@@ -78,7 +77,12 @@ struct PlaceSheet: View {
                     }.pickerStyle(.segmented)
                     HStack {
                         Button {
-                            activeNavigation = NavigationModel(destination: currentPlace, mode: directionsModel.mode)
+                            if let onStartNavigation {
+                                onStartNavigation(currentPlace, directionsModel.mode)
+                            } else {
+                                NavigationSession.shared.start(destination: currentPlace, mode: directionsModel.mode)
+                                dismiss()
+                            }
                         } label: {
                             Label(goLabel, systemImage: "location.north.fill")
                                 .frame(maxWidth: .infinity, minHeight: 32)
@@ -119,12 +123,6 @@ struct PlaceSheet: View {
         .sheet(item: $editingIconFor) { place in
             SavedPlaceIconPicker(place: place, store: store)
         }
-        .fullScreenCover(item: $activeNavigation, onDismiss: { isNavigating = false }) { navigation in
-            NavigationScreen(model: navigation)
-        }
-        .onChange(of: activeNavigation != nil) { _, navigating in
-            isNavigating = navigating
-        }
         .onDisappear {
             evAvailability.cancel()
         }
@@ -149,7 +147,7 @@ struct PlaceSheet: View {
             }
         }
         .onChange(of: location.fix) { _, fix in
-            if let fix, activeNavigation == nil { estimate(from: fix) }
+            if let fix, !NavigationSession.shared.isNavigating { estimate(from: fix) }
         }
         .onChange(of: directionsModel.mode) {
             if let fix = location.fix, abs(fix.timestamp.timeIntervalSinceNow) < 120 { estimate(from: fix, force: true) }

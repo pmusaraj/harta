@@ -1,10 +1,17 @@
+import CarPlay
 import CloudKit
 import UIKit
 
 final class SharingAppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession,
                      options: UIScene.ConnectionOptions) -> UISceneConfiguration {
-        let configuration = UISceneConfiguration(name: nil, sessionRole: connectingSceneSession.role)
+        if connectingSceneSession.role == .carTemplateApplication {
+            let configuration = UISceneConfiguration(name: "CarPlay", sessionRole: connectingSceneSession.role)
+            configuration.sceneClass = CPTemplateApplicationScene.self
+            configuration.delegateClass = CarPlaySceneDelegate.self
+            return configuration
+        }
+        let configuration = UISceneConfiguration(name: "Default", sessionRole: connectingSceneSession.role)
         configuration.delegateClass = SharingSceneDelegate.self
         return configuration
     }

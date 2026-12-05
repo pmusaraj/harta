@@ -39,6 +39,10 @@ The map requests location on launch, centers on the first fresh fix, and keeps i
 
 Routing references: [Valhalla API](https://valhalla.github.io/valhalla/api/), [Stadia routing](https://docs.stadiamaps.com/routing/standard-routing/).
 
+## CarPlay (Simulator)
+
+Harta includes a CarPlay navigation scene (`CarPlaySceneDelegate`, `CarPlayMapViewController`, and `CarPlayTemplateCoordinator`) sharing turn-by-turn state with the phone through `NavigationSession`. Simulator builds sign with `Harta/Resources/HartaCarPlaySimulator.entitlements` (which enables `com.apple.developer.carplay-maps` locally without affecting device builds before Apple entitlement approval). To test in Simulator, run the **Harta** scheme and open **I/O → External Displays → CarPlay** in Simulator.
+
 ## Project notes
 
 - [TestFlight distribution](TESTFLIGHT.md): signing, uploads, and tester setup.

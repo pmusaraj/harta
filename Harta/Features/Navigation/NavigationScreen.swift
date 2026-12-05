@@ -15,13 +15,16 @@ struct NavigationScreen: View {
             .safeAreaInset(edge: .bottom) {
                 NavigationControlsBar(model: model, onEnd: end)
             }
-            .task { model.start() }
-            .onDisappear { model.stop() }
+            .task { model.startIfNeeded() }
             .interactiveDismissDisabled()
     }
 
     private func end() {
-        model.stop()
+        if NavigationSession.shared.activeNavigation === model {
+            NavigationSession.shared.stop()
+        } else {
+            model.stop()
+        }
         dismiss()
     }
 }

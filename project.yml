@@ -43,6 +43,16 @@ targets:
         UIBackgroundModes: [location, audio]
         CKSharingSupported: true
         ITSAppUsesNonExemptEncryption: false
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: true
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Default
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SharingSceneDelegate
+            CPTemplateApplicationSceneSessionRoleApplication:
+              - UISceneClassName: CPTemplateApplicationScene
+                UISceneConfigurationName: CarPlay
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).CarPlaySceneDelegate
     dependencies:
       - package: MapLibre
       - package: Ferrostar
@@ -55,7 +65,7 @@ targets:
         INFOPLIST_KEY_NSMicrophoneUsageDescription: Use your microphone for on-device voice search and directions. Audio is not saved or uploaded.
         INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: Show your position and provide turn-by-turn guidance while you navigate.
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        "CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]": Harta/Resources/HartaCarPlaySimulator.entitlements
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
   HartaTests:
