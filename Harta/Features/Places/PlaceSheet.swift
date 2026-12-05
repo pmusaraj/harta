@@ -88,6 +88,7 @@ struct PlaceSheet: View {
                                 .frame(maxWidth: .infinity, minHeight: 32)
                         }
                         .buttonStyle(.borderedProminent)
+                        .tint(HartaColors.primaryButton)
                         .accessibilityIdentifier("place.go")
                         Button(action: save) {
                             Label(isSaved ? "Saved" : "Save",

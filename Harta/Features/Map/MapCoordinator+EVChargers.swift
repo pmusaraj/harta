@@ -135,7 +135,7 @@ extension MapCoordinator {
         let textColor: UIColor = if available {
             isDark
                 ? UIColor(red: 0xF0 / 255.0, green: 0xF2 / 255.0, blue: 0xF4 / 255.0, alpha: 1)
-                : UIColor(red: 0x23 / 255.0, green: 0x84 / 255.0, blue: 0x5B / 255.0, alpha: 1)
+                : HartaColors.evAvailableLabelLight
         } else {
             isDark
                 ? UIColor(red: 0x9C / 255.0, green: 0xA3 / 255.0, blue: 0xAF / 255.0, alpha: 1)

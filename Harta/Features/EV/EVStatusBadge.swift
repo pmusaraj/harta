@@ -9,13 +9,13 @@ struct EVStatusBadge: View {
             return ("info.circle", .secondary)
         }
         if station.availableCount > 0 {
-            return ("checkmark.circle.fill", .green)
+            return ("checkmark.circle.fill", HartaColors.evAvailable)
         }
         if station.outOfServiceCount >= station.totalCount {
-            return ("xmark.octagon.fill", .red)
+            return ("xmark.octagon.fill", HartaColors.evOutOfService)
         }
         if station.occupiedCount > 0 || station.reservedCount > 0 {
-            return ("clock.fill", .orange)
+            return ("clock.fill", HartaColors.evOccupied)
         }
         return ("questionmark.circle", .secondary)
     }

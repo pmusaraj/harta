@@ -69,13 +69,16 @@
 		66C97C59CAF908E6A4FE3DC7 /* CloudKitEnvironmentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 849A7F8B420EF04277836737 /* CloudKitEnvironmentTests.swift */; };
 		687D6935A096B9E73D1ABC8B /* CarPlaySceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = C682876286E29784BFFFAC0E /* CarPlaySceneDelegate.swift */; };
 		6A332BE58C02EDAA5C91CA5A /* VoiceCommandModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6008426F0DEE7CC38DE0109 /* VoiceCommandModel.swift */; };
+		6C0D33C3791B4083C40D0793 /* MapCoordinatorAnnotationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01249E7CF12D50E3FA91C4CF /* MapCoordinatorAnnotationTests.swift */; };
 		6E4C5F00CE0FA77D965C01FC /* VoiceCommandError.swift in Sources */ = {isa = PBXBuildFile; fileRef = 968906B0778F4544BF49AFD7 /* VoiceCommandError.swift */; };
 		6EA4760B00742DEEBDC9B53F /* CloudKitEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B25A47922C67C304A444A7C /* CloudKitEnvironment.swift */; };
 		71C9C03D9A1064E80E00DF86 /* RecentPlacesStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AA3E38B6051839978A0BDBC /* RecentPlacesStore.swift */; };
+		77A68B85729704EF56C911F2 /* UserLocationAnnotationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0C306D1F91D0C17AAC90206 /* UserLocationAnnotationView.swift */; };
 		77BCB25F87DC4B03FEFF4F8B /* SavedPlaceTint.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EF0BA00B91C75239ED4F698 /* SavedPlaceTint.swift */; };
 		780F6500A6AEA9B071F4BE26 /* SearchPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B94A0D227E0BF056651F3920 /* SearchPanel.swift */; };
 		7845EF68AD2375A798D51268 /* VoiceCommandTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5473718316509FD8C4B334F7 /* VoiceCommandTests.swift */; };
 		79E901E5DC0C93D2B8C01689 /* PlaceMapAnnotation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EE4D1CA9F80110AD5F67EBD /* PlaceMapAnnotation.swift */; };
+		7B5D9652AFAD9227D8E89D4A /* HartaColors.swift in Sources */ = {isa = PBXBuildFile; fileRef = C63A30804AE9D5B1D232E27B /* HartaColors.swift */; };
 		7D003C706710094ED5F975B7 /* MapCoordinator+EVChargers.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE132D17C8FDA1DC0C5353BD /* MapCoordinator+EVChargers.swift */; };
 		7F8B327FDA9B290E6DF4EEC0 /* CarPlayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D74D7B60B2C40FD08EF6BF1 /* CarPlayTests.swift */; };
 		8373C1D8540CEFAC4D581721 /* PlaceMerge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E2E1299EC4FE0B17FBF8DE2 /* PlaceMerge.swift */; };
@@ -181,6 +184,7 @@
 
 /* Begin PBXFileReference section */
 		00A2635662A057BDFF4AD206 /* SavedPlacesSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedPlacesSheet.swift; sourceTree = "<group>"; };
+		01249E7CF12D50E3FA91C4CF /* MapCoordinatorAnnotationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapCoordinatorAnnotationTests.swift; sourceTree = "<group>"; };
 		021D232EFC03405959A14E34 /* SavedPlacesStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedPlacesStoreTests.swift; sourceTree = "<group>"; };
 		02A40285D33505F3A2F7822F /* TomTomChargingAvailabilityResponse.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TomTomChargingAvailabilityResponse.swift; sourceTree = "<group>"; };
 		0369BCFD4C7B15590D60BD9C /* SharingSceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharingSceneDelegate.swift; sourceTree = "<group>"; };
@@ -285,6 +289,7 @@
 		A98FA4921E18D1C4614EA6EE /* StadiaServiceError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StadiaServiceError.swift; sourceTree = "<group>"; };
 		AC14DA61EF80E7FE132E281D /* PlaceRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceRow.swift; sourceTree = "<group>"; };
 		ADCD34163008E7055900B8FE /* NavigationLocationProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationLocationProvider.swift; sourceTree = "<group>"; };
+		B0C306D1F91D0C17AAC90206 /* UserLocationAnnotationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserLocationAnnotationView.swift; sourceTree = "<group>"; };
 		B25502E4516735E62DDBE95D /* ControlledSearchService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlledSearchService.swift; sourceTree = "<group>"; };
 		B2B7CDF4F850B1B485594E4C /* TomTomEVAvailabilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TomTomEVAvailabilityTests.swift; sourceTree = "<group>"; };
 		B5DDB87475212410AD93FB11 /* FamilyMapStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FamilyMapStore.swift; sourceTree = "<group>"; };
@@ -301,6 +306,7 @@
 		C44A04B25E19009944FC9E6D /* MapControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapControls.swift; sourceTree = "<group>"; };
 		C537A1E9D3D2C02793B854EF /* MapOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapOverlay.swift; sourceTree = "<group>"; };
 		C5431E91A6DAD47CC4DC5814 /* harta-everyday-dark.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "harta-everyday-dark.json"; sourceTree = "<group>"; };
+		C63A30804AE9D5B1D232E27B /* HartaColors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HartaColors.swift; sourceTree = "<group>"; };
 		C682876286E29784BFFFAC0E /* CarPlaySceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarPlaySceneDelegate.swift; sourceTree = "<group>"; };
 		CA0E575F5426B3A3AB612C08 /* StadiaResponse.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StadiaResponse.swift; sourceTree = "<group>"; };
 		CA12A390CD0B1AFB07BA5DB8 /* LocationFix.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationFix.swift; sourceTree = "<group>"; };
@@ -406,6 +412,7 @@
 				1A1162AA504354DD5C5E59EA /* EVConnectorStatus.swift */,
 				57837B2E36FA00653171D08C /* EVStationAvailability.swift */,
 				FE4BA1290955E9AFC5D83F1C /* FamilyMapReference.swift */,
+				C63A30804AE9D5B1D232E27B /* HartaColors.swift */,
 				88B57C756D5CC2679DD28FAE /* LocationError.swift */,
 				CA12A390CD0B1AFB07BA5DB8 /* LocationFix.swift */,
 				C537A1E9D3D2C02793B854EF /* MapOverlay.swift */,
@@ -523,6 +530,7 @@
 				8A3D262F084C44C9D22F2154 /* DirectionsTests.swift */,
 				A1EAF8F46264D16FE266AAA3 /* FamilyMapTests.swift */,
 				2FC274261D505970263F609B /* LocationServiceTests.swift */,
+				01249E7CF12D50E3FA91C4CF /* MapCoordinatorAnnotationTests.swift */,
 				85536F8A591447BBE6534367 /* MapStartupTests.swift */,
 				E085FA4BA22EBB3812896344 /* MapStyleTests.swift */,
 				3B27A31DFA95786D595F74F3 /* NavigationTestNetwork.swift */,
@@ -670,6 +678,7 @@
 				8EE4D1CA9F80110AD5F67EBD /* PlaceMapAnnotation.swift */,
 				58B4A51492D8229514A4456D /* QuarterTurnLayout.swift */,
 				88E28840E1C64F2D787D7CFF /* SavedPlaceMarker.swift */,
+				B0C306D1F91D0C17AAC90206 /* UserLocationAnnotationView.swift */,
 			);
 			path = Map;
 			sourceTree = "<group>";
@@ -851,6 +860,7 @@
 				2E3B2B8CC84576EBAF34429E /* DirectionsTests.swift in Sources */,
 				86F487B539F52B4BD61417BE /* FamilyMapTests.swift in Sources */,
 				B9D134F4685CB6A04755B240 /* LocationServiceTests.swift in Sources */,
+				6C0D33C3791B4083C40D0793 /* MapCoordinatorAnnotationTests.swift in Sources */,
 				48291A1696C797939C73A7AD /* MapStartupTests.swift in Sources */,
 				0F99EC11C6A23F2F73A720BD /* MapStyleTests.swift in Sources */,
 				B444F71310F28E080E79BC81 /* NavigationTestNetwork.swift in Sources */,
@@ -902,6 +912,7 @@
 				65A724654D22CF965F4D75F7 /* FamilyMapStore.swift in Sources */,
 				624FEAE4F1A1FC37C39A9CBD /* GeneratedVoiceCommand.swift in Sources */,
 				F70D513690C7600F9AA0F960 /* HartaApp.swift in Sources */,
+				7B5D9652AFAD9227D8E89D4A /* HartaColors.swift in Sources */,
 				8DA8D95F4A0C6B032EE18ABF /* LocationError.swift in Sources */,
 				284734D74758CF78E6A635A0 /* LocationFix.swift in Sources */,
 				FF5FE4147DB68BC45CBE77B6 /* LocationService.swift in Sources */,
@@ -973,6 +984,7 @@
 				62B26D1AF5A29A8B0D45B01E /* TomTomNearbyEVResponse.swift in Sources */,
 				A9CCD8A2C7D67656CE3008B7 /* TransitKind.swift in Sources */,
 				057B5C40E2208826C4BAE03B /* TravelMode.swift in Sources */,
+				77A68B85729704EF56C911F2 /* UserLocationAnnotationView.swift in Sources */,
 				DCA68CE9B97FAC0A1BECBEA1 /* ValhallaResponse.swift in Sources */,
 				61D35D99B316C25F5D13743B /* ValhallaRoutingService.swift in Sources */,
 				2D844D029D31B7A51CB518D7 /* VoiceCommand.swift in Sources */,
@@ -1050,6 +1062,7 @@
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Harta/Resources/HartaCarPlaySimulator.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				INFOPLIST_FILE = Harta/Resources/Info.plist;
+				"INFOPLIST_FILE[sdk=iphonesimulator*]" = Configuration/InfoCarPlaySimulator.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Harta;
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Show your position and provide turn-by-turn guidance while you navigate.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Use your microphone for on-device voice search and directions. Audio is not saved or uploaded.";
@@ -1107,6 +1120,7 @@
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Harta/Resources/HartaCarPlaySimulator.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				INFOPLIST_FILE = Harta/Resources/Info.plist;
+				"INFOPLIST_FILE[sdk=iphonesimulator*]" = Configuration/InfoCarPlaySimulator.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Harta;
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Show your position and provide turn-by-turn guidance while you navigate.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Use your microphone for on-device voice search and directions. Audio is not saved or uploaded.";

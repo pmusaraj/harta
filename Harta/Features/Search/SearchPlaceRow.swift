@@ -23,7 +23,7 @@ struct SearchPlaceRow: View {
                     VStack(alignment: .leading, spacing: 0) {
                         PlaceRow(place: place)
                         if isSaved {
-                            Text("Saved").font(.caption).foregroundStyle(.teal)
+                            Text("Saved").font(.caption).foregroundStyle(HartaColors.accent)
                         }
                     }
                 }
@@ -36,7 +36,7 @@ struct SearchPlaceRow: View {
                     .frame(width: 44, height: 44)
             }
             .buttonStyle(.plain)
-            .foregroundStyle(.teal)
+            .foregroundStyle(HartaColors.accent)
             .disabled(store.isReadOnly)
             .accessibilityLabel(isSaved ? "Unsave \(place.name)" : "Save \(place.name)")
             .accessibilityIdentifier("search.save.\(place.id)")

@@ -2,8 +2,8 @@
 
 
 def optional_layers(dark):
-    colors = {'chargers': '#23845b', 'toilets': '#277ca5', 'parking': '#4268bb',
-              'transit': '#a34aa3', 'essentials': '#a16624'}
+    colors = {'chargers': '#1e8f5b', 'toilets': '#1b8ca6', 'parking': '#366fd1',
+              'transit': '#a252bf', 'essentials': '#c96e18'}
     subclasses = {
         'chargers': ['charging_station'],
         'toilets': ['toilets'],

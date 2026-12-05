@@ -34,7 +34,7 @@ struct SettingsSheet: View {
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 Image(systemName: mapStyle == style ? "checkmark.circle.fill" : "circle")
-                                    .foregroundStyle(mapStyle == style ? Color.teal : Color.secondary)
+                                    .foregroundStyle(mapStyle == style ? HartaColors.accent : Color.secondary)
                                     .font(.title3)
                                     .accessibilityHidden(true)
                             }

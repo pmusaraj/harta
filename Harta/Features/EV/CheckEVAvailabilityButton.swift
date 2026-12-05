@@ -15,7 +15,7 @@ struct CheckEVAvailabilityButton: View {
                     Text("Checking…")
                 } else {
                     Image(systemName: "bolt.car.fill")
-                        .foregroundStyle(.green)
+                        .foregroundStyle(HartaColors.evAvailable)
                     Text(hasResults ? "Refresh availability" : "Check availability")
                 }
             }

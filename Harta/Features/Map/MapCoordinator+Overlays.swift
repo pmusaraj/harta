@@ -4,7 +4,6 @@ import UIKit
 extension MapCoordinator {
     private static let cachedLightOverlayImages: [String: UIImage] = buildOverlayImages(dark: false)
     private static let cachedDarkOverlayImages: [String: UIImage] = buildOverlayImages(dark: true)
-    private static let darkChargerGrey = UIColor(red: 0x63 / 255.0, green: 0x63 / 255.0, blue: 0x66 / 255.0, alpha: 1)
 
     func updateOverlays(on map: MLNMapView) {
         guard let style = map.style, lastOverlaySelection != overlaySelection else { return }
@@ -23,32 +22,42 @@ extension MapCoordinator {
 
     private static func buildOverlayImages(dark: Bool) -> [String: UIImage] {
         var images: [String: UIImage] = [:]
-        let uncheckedChargerColor = dark ? darkChargerGrey : .systemGray
+        let uncheckedChargerColor = HartaColors.overlayNeutral(dark: dark)
         for overlay in MapOverlay.allCases where overlay != .cycling && overlay != .transit && overlay != .essentials {
             let color: UIColor = switch overlay {
             case .chargers: uncheckedChargerColor
-            case .toilets: .systemTeal
-            case .parking: .systemBlue
-            default: .systemTeal
+            case .toilets: HartaColors.overlayPetrol(dark: dark)
+            case .parking: HartaColors.overlayBlue(dark: dark)
+            default: HartaColors.overlayPetrol(dark: dark)
             }
             images[overlay.layerIdentifier] = renderMarker(symbol: overlay.symbol, color: color, dark: dark)
         }
-        images[Self.liveEVAvailableImage] = renderMarker(symbol: MapOverlay.chargers.symbol, color: .systemGreen, dark: dark)
-        images[Self.liveEVUnavailableImage] = renderMarker(symbol: MapOverlay.chargers.symbol, color: uncheckedChargerColor, dark: dark)
+        images[Self.liveEVAvailableImage] = renderMarker(
+            symbol: MapOverlay.chargers.symbol,
+            color: HartaColors.overlayGreen(dark: dark),
+            dark: dark
+        )
+        images[Self.liveEVUnavailableImage] = renderMarker(
+            symbol: MapOverlay.chargers.symbol,
+            color: uncheckedChargerColor,
+            dark: dark
+        )
 
         for kind in EssentialKind.allCases {
             let color: UIColor = switch kind {
-            case .pharmacy: .systemGreen
-            case .convenience: .systemBlue
-            case .grocery: .systemOrange
-            case .atm: .systemTeal
+            case .pharmacy: HartaColors.overlayGreen(dark: dark)
+            case .convenience: HartaColors.overlayBlue(dark: dark)
+            case .grocery: HartaColors.overlayOchre(dark: dark)
+            case .atm: HartaColors.overlayPetrol(dark: dark)
             }
             images[kind.imageName] = renderMarker(symbol: kind.symbol, color: color, dark: dark)
         }
         for kind in TransitKind.allCases {
-            images[kind.imageName] = renderMarker(symbol: kind.symbol,
-                                                  color: kind == .bus ? .systemBlue : .systemPurple,
-                                                  dark: dark)
+            images[kind.imageName] = renderMarker(
+                symbol: kind.symbol,
+                color: kind == .bus ? HartaColors.overlayBlue(dark: dark) : HartaColors.overlayPlum(dark: dark),
+                dark: dark
+            )
         }
         return images
     }

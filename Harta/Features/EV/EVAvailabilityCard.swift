@@ -123,8 +123,8 @@ struct EVAvailabilityCard: View {
 
     private func connectorStatusColor(_ connector: EVConnectorStatus, hasLiveStatus: Bool) -> Color {
         guard hasLiveStatus, connector.total > 0 else { return .secondary }
-        if connector.available > 0 { return .green }
-        if connector.outOfService >= connector.total { return .red }
-        return .orange
+        if connector.available > 0 { return HartaColors.evAvailable }
+        if connector.outOfService >= connector.total { return HartaColors.evOutOfService }
+        return HartaColors.evOccupied
     }
 }

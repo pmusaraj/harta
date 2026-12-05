@@ -1087,7 +1087,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#ffffff",
+        "line-color": "#f2dec0",
         "line-width": [
           "interpolate",
           [
@@ -3467,7 +3467,7 @@
         "text-optional": true
       },
       "paint": {
-        "text-color": "#23845b",
+        "text-color": "#1e8f5b",
         "text-halo-color": "#ffffff",
         "text-halo-width": 2
       }
@@ -3539,7 +3539,7 @@
         "text-optional": true
       },
       "paint": {
-        "text-color": "#277ca5",
+        "text-color": "#1b8ca6",
         "text-halo-color": "#ffffff",
         "text-halo-width": 2
       }
@@ -3612,7 +3612,7 @@
         "text-optional": true
       },
       "paint": {
-        "text-color": "#4268bb",
+        "text-color": "#366fd1",
         "text-halo-color": "#ffffff",
         "text-halo-width": 2
       }
@@ -3734,7 +3734,7 @@
         "text-optional": true
       },
       "paint": {
-        "text-color": "#a34aa3",
+        "text-color": "#a252bf",
         "text-halo-color": "#ffffff",
         "text-halo-width": 2
       }
@@ -3838,7 +3838,7 @@
         "text-optional": true
       },
       "paint": {
-        "text-color": "#a16624",
+        "text-color": "#c96e18",
         "text-halo-color": "#ffffff",
         "text-halo-width": 2
       }

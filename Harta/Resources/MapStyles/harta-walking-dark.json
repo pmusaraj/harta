@@ -1010,7 +1010,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#66717d",
+        "line-color": "#4b4338",
         "line-width": [
           "interpolate",
           [

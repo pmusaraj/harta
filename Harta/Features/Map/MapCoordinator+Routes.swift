@@ -10,21 +10,38 @@ extension MapCoordinator {
         let stepChanged = routeChanged || stepID != directions.selectedStep?.id
 
         if stepChanged {
-            if let layer = style.layer(withIdentifier: "route-highlight") { style.removeLayer(layer) }
-            if let source = style.source(withIdentifier: "route-highlight") { style.removeSource(source) }
+            removeLine(layerIDs: ["route-highlight", "route-highlight-casing"], sourceID: "route-highlight", from: style)
         }
 
         if routeChanged {
-            if let layer = style.layer(withIdentifier: "route-line") { style.removeLayer(layer) }
-            if let source = style.source(withIdentifier: "route-line") { style.removeSource(source) }
+            removeLine(layerIDs: ["route-line", "route-line-casing"], sourceID: "route-line", from: style)
             if let route {
-                addLine(route.points, id: "route-line", color: .systemTeal, width: 6, style: style)
+                addCasedLine(
+                    route.points,
+                    sourceID: "route-line",
+                    casingLayerID: "route-line-casing",
+                    fillLayerID: "route-line",
+                    casingColor: HartaColors.routeCasing(dark: isDarkStyle),
+                    fillColor: HartaColors.routeFill(dark: isDarkStyle),
+                    casingWidth: 10,
+                    fillWidth: 6,
+                    style: style
+                )
             }
         }
 
         if stepChanged, let route, let step = directions.selectedStep {
-            addLine(Array(route.points[step.start...step.end]), id: "route-highlight",
-                    color: .systemOrange, width: 9, style: style)
+            addCasedLine(
+                Array(route.points[step.start...step.end]),
+                sourceID: "route-highlight",
+                casingLayerID: "route-highlight-casing",
+                fillLayerID: "route-highlight",
+                casingColor: HartaColors.routeCasing(dark: isDarkStyle),
+                fillColor: HartaColors.routeStepFill(dark: isDarkStyle),
+                casingWidth: 12,
+                fillWidth: 8,
+                style: style
+            )
         }
 
         routeID = route?.id
@@ -47,17 +64,41 @@ extension MapCoordinator {
                 animated: animated, completionHandler: nil)
         }
     }
-    private func addLine(_ points: [MapRoute.Point], id: String, color: UIColor, width: Double, style: MLNStyle) {
+    private func addCasedLine(
+        _ points: [MapRoute.Point],
+        sourceID: String,
+        casingLayerID: String,
+        fillLayerID: String,
+        casingColor: UIColor,
+        fillColor: UIColor,
+        casingWidth: Double,
+        fillWidth: Double,
+        style: MLNStyle
+    ) {
         guard points.count >= 2 else { return }
         var coordinates = points.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
         let shape = MLNPolyline(coordinates: &coordinates, count: UInt(coordinates.count))
-        let source = MLNShapeSource(identifier: id, shape: shape, options: nil)
-        let layer = MLNLineStyleLayer(identifier: id, source: source)
-        layer.lineColor = NSExpression(forConstantValue: color)
-        layer.lineWidth = NSExpression(forConstantValue: width)
-        layer.lineJoin = NSExpression(forConstantValue: "round")
-        layer.lineCap = NSExpression(forConstantValue: "round")
+        let source = MLNShapeSource(identifier: sourceID, shape: shape, options: nil)
         style.addSource(source)
-        style.addLayer(layer)
+
+        for (layerID, color, width) in [(casingLayerID, casingColor, casingWidth), (fillLayerID, fillColor, fillWidth)] {
+            let layer = MLNLineStyleLayer(identifier: layerID, source: source)
+            layer.lineColor = NSExpression(forConstantValue: color)
+            layer.lineWidth = NSExpression(forConstantValue: width)
+            layer.lineJoin = NSExpression(forConstantValue: "round")
+            layer.lineCap = NSExpression(forConstantValue: "round")
+            style.addLayer(layer)
+        }
+    }
+
+    private func removeLine(layerIDs: [String], sourceID: String, from style: MLNStyle) {
+        for layerID in layerIDs {
+            if let layer = style.layer(withIdentifier: layerID) {
+                style.removeLayer(layer)
+            }
+        }
+        if let source = style.source(withIdentifier: sourceID) {
+            style.removeSource(source)
+        }
     }
 }

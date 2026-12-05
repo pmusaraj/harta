@@ -78,7 +78,21 @@ final class MapCoordinator: NSObject, @preconcurrency MLNMapViewDelegate {
         onSelect(annotation.place)
     }
 
+    func mapView(_ mapView: MLNMapView, viewFor annotation: any MLNAnnotation) -> MLNAnnotationView? {
+        guard annotation === locationAnnotation else { return nil }
+        if let reused = mapView.dequeueReusableAnnotationView(
+            withIdentifier: UserLocationAnnotationView.defaultReuseIdentifier
+        ) {
+            return reused
+        }
+        return UserLocationAnnotationView(
+            annotation: annotation,
+            reuseIdentifier: UserLocationAnnotationView.defaultReuseIdentifier
+        )
+    }
+
     func mapView(_ mapView: MLNMapView, imageFor annotation: any MLNAnnotation) -> MLNAnnotationImage? {
+        guard annotation !== locationAnnotation else { return nil }
         if let place = annotation as? PlaceMapAnnotation, let icon = place.icon {
             let identifier = "saved-\(icon.rawValue)-\(place.tint.rawValue)-\(place.isSelectedPlace)-\(usesDarkMarkers)"
             if let reused = mapView.dequeueReusableAnnotationImage(withIdentifier: identifier) { return reused }
@@ -86,27 +100,17 @@ final class MapCoordinator: NSObject, @preconcurrency MLNMapViewDelegate {
                                                                    dark: usesDarkMarkers, tint: place.tint),
                                       reuseIdentifier: identifier)
         }
-        let isLocation = annotation === locationAnnotation
-        let identifier = isLocation ? "location" : (usesDarkMarkers ? "target-dark" : "target-light")
+        let identifier = usesDarkMarkers ? "target-dark" : "target-light"
         if let reused = mapView.dequeueReusableAnnotationImage(withIdentifier: identifier) { return reused }
-        let size = isLocation ? 36.0 : 40.0
+        let size = 40.0
         // Rasterize explicit colors: MapLibre does not preserve SF Symbol palette rendering.
         let image = UIGraphicsImageRenderer(size: CGSize(width: size, height: size)).image { _ in
-            if isLocation {
-                UIColor.systemBlue.withAlphaComponent(0.18).setFill()
-                UIBezierPath(ovalIn: CGRect(x: 0, y: 0, width: size, height: size)).fill()
-                UIColor.white.setFill()
-                UIBezierPath(ovalIn: CGRect(x: 7, y: 7, width: 22, height: 22)).fill()
-                UIColor.systemBlue.setFill()
-                UIBezierPath(ovalIn: CGRect(x: 10, y: 10, width: 16, height: 16)).fill()
-                return
-            }
             let bounds = CGRect(x: 1, y: 1, width: size - 2, height: size - 2)
             if !usesDarkMarkers {
                 UIColor.white.setFill()
                 UIBezierPath(ovalIn: bounds).fill()
             }
-            let teal = UIColor.systemTeal.resolvedColor(with:
+            let teal = HartaColors.accentUI.resolvedColor(with:
                 UITraitCollection(userInterfaceStyle: usesDarkMarkers ? .dark : .light))
             teal.setStroke()
             let border = UIBezierPath(ovalIn: bounds.insetBy(dx: 1, dy: 1))

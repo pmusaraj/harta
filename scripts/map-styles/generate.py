@@ -29,7 +29,8 @@ for appearance in ['dark', 'light']:
                 paint.update({'fill-color':('#262d34' if dark else '#e3e2dc'),'fill-outline-color':('#2d353d' if dark else '#d0d1ca')})
                 l['minzoom'] = 16.5 if name == 'quiet' else 14.5
             if lid == 'highway_minor': paint['line-color'] = ('#3c444c' if dark else '#ffffff')
-            if lid in ['highway_major_inner', 'highway_motorway_inner']: paint['line-color'] = ('#66717d' if dark else '#ffffff')
+            if lid == 'highway_major_inner': paint['line-color'] = ('#66717d' if dark else '#ffffff')
+            if lid == 'highway_motorway_inner': paint['line-color'] = ('#4b4338' if dark else '#f2dec0')
             if lid == 'highway_path':
                 paint['line-color'] = (('#b9c997' if name == 'walking' else '#505a60') if dark else ('#708c49' if name == 'walking' else '#abb5a2'))
                 if name in ['quiet', 'everyday']: l['minzoom'] = 17
