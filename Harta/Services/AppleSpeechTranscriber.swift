@@ -5,13 +5,34 @@ import Speech
 /// One instance per utterance: an old cancelled request cannot tear down a new capture.
 @MainActor
 final class AppleSpeechTranscriber: VoiceTranscribing {
+    private actor AudioSessionCoordinator {
+        static let shared = AudioSessionCoordinator()
+        private var activeID: UUID?
+
+        func activate() throws -> UUID {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.record, mode: .measurement, options: [])
+            try session.setActive(true)
+            let id = UUID()
+            activeID = id
+            return id
+        }
+
+        func deactivate(id: UUID) {
+            guard activeID == id else { return }
+            activeID = nil
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
+    }
+
     private let engine = AVAudioEngine()
     private var analyzer: SpeechAnalyzer?
     private var input: AsyncThrowingStream<AnalyzerInput, Error>.Continuation?
     private var stopped: CheckedContinuation<Void, Never>?
+    private var isStopped = false
     private var cancelled = false
     private var tapInstalled = false
-    private var sessionActive = false
+    private var activeSessionID: UUID?
     private var downloadProgress: Progress?
     private var lastSpeech: Date?
     private var failure: Error?
@@ -68,10 +89,7 @@ final class AppleSpeechTranscriber: VoiceTranscribing {
             }
         }
         try checkCancellation()
-        let session = AVAudioSession.sharedInstance()
-        try session.setCategory(.record, mode: .measurement, options: [])
-        try session.setActive(true)
-        sessionActive = true
+        activeSessionID = try await AudioSessionCoordinator.shared.activate()
         defer { stopCapture() }
         let nativeFormat = engine.inputNode.outputFormat(forBus: 0)
         guard nativeFormat.sampleRate > 0, nativeFormat.channelCount > 0,
@@ -116,21 +134,44 @@ final class AppleSpeechTranscriber: VoiceTranscribing {
             }
         }
         let interruptions = Task { [weak self] in
-            for await _ in NotificationCenter.default.notifications(named: AVAudioSession.interruptionNotification) {
+            for await notification in NotificationCenter.default.notifications(named: AVAudioSession.interruptionNotification) {
                 guard !Task.isCancelled else { return }
+                let rawType = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+                guard rawType == AVAudioSession.InterruptionType.began.rawValue else { continue }
                 self?.failure = VoiceCommandError.interrupted
                 self?.stop()
             }
         }
         let routeChanges = Task { [weak self] in
-            for await _ in NotificationCenter.default.notifications(named: AVAudioSession.routeChangeNotification) {
+            for await notification in NotificationCenter.default.notifications(named: AVAudioSession.routeChangeNotification) {
                 guard !Task.isCancelled else { return }
-                self?.failure = VoiceCommandError.interrupted
-                self?.stop()
+                let rawReason = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+                let reason = rawReason.flatMap(AVAudioSession.RouteChangeReason.init(rawValue:)) ?? .unknown
+                switch reason {
+                case .oldDeviceUnavailable, .newDeviceAvailable, .unknown:
+                    self?.failure = VoiceCommandError.interrupted
+                    self?.stop()
+                case .categoryChange, .override, .wakeFromSleep, .routeConfigurationChange, .noSuitableRouteForCategory:
+                    continue
+                @unknown default:
+                    continue
+                }
             }
         }
         defer { timer.cancel(); interruptions.cancel(); routeChanges.cancel() }
-        await withCheckedContinuation { stopped = $0 }
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                if self.isStopped || self.cancelled || Task.isCancelled {
+                    continuation.resume()
+                } else {
+                    self.stopped = continuation
+                }
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in
+                self?.cancel()
+            }
+        }
         timer.cancel(); interruptions.cancel(); routeChanges.cancel()
         try checkCancellation()
         if let failure { throw failure }
@@ -150,6 +191,7 @@ final class AppleSpeechTranscriber: VoiceTranscribing {
     }
 
     func stop() {
+        isStopped = true
         stopCapture()
         stopped?.resume()
         stopped = nil
@@ -172,9 +214,9 @@ final class AppleSpeechTranscriber: VoiceTranscribing {
         if tapInstalled { engine.inputNode.removeTap(onBus: 0); tapInstalled = false }
         input?.finish()
         input = nil
-        if sessionActive {
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-            sessionActive = false
+        if let sessionID = activeSessionID {
+            activeSessionID = nil
+            Task { await AudioSessionCoordinator.shared.deactivate(id: sessionID) }
         }
     }
 }

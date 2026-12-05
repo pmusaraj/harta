@@ -4,19 +4,25 @@ struct SearchPlaceRow: View {
     let place: Place
     let store: SavedPlacesStore
     let onSelect: (Place) -> Void
+
     var body: some View {
+        let savedPlace = store.place(withID: place.id)
+        let isSaved = savedPlace != nil
+        let icon = savedPlace?.icon ?? place.suggestedIcon
+        let tintColor = (savedPlace?.tint ?? .teal).color
+
         HStack(spacing: 12) {
             Button { onSelect(place) } label: {
                 HStack(spacing: 12) {
-                    if let icon = store.icon(for: place) ?? place.suggestedIcon {
+                    if let icon {
                         Image(systemName: icon.symbol)
-                            .foregroundStyle(store.tint(for: place).color)
+                            .foregroundStyle(tintColor)
                             .frame(width: 28)
                             .accessibilityHidden(true)
                     }
                     VStack(alignment: .leading, spacing: 0) {
                         PlaceRow(place: place)
-                        if store.contains(place) {
+                        if isSaved {
                             Text("Saved").font(.caption).foregroundStyle(.teal)
                         }
                     }
@@ -26,12 +32,13 @@ struct SearchPlaceRow: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("search.place.\(place.id)")
             Button { store.toggle(place) } label: {
-                Image(systemName: store.contains(place) ? "bookmark.fill" : "bookmark")
+                Image(systemName: isSaved ? "bookmark.fill" : "bookmark")
                     .frame(width: 44, height: 44)
             }
             .buttonStyle(.plain)
             .foregroundStyle(.teal)
-            .accessibilityLabel(store.contains(place) ? "Unsave \(place.name)" : "Save \(place.name)")
+            .disabled(store.isReadOnly)
+            .accessibilityLabel(isSaved ? "Unsave \(place.name)" : "Save \(place.name)")
             .accessibilityIdentifier("search.save.\(place.id)")
         }
     }

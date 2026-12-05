@@ -10,6 +10,10 @@ struct SavedPlaceIconPicker: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
+        let savedPlace = store.place(withID: place.id)
+        let selectedIcon = savedPlace?.icon
+        let selectedTint = savedPlace?.tint ?? .teal
+
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
@@ -21,34 +25,17 @@ struct SavedPlaceIconPicker: View {
                     if let catalogError { Text(catalogError).foregroundStyle(.secondary) }
                     if isLoading { ProgressView("Loading icons…") }
                     if icons.isEmpty && !isLoading {
-                        ContentUnavailableView.search(text: query)
+                        ContentUnavailableView.search
                     }
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 88))], spacing: 16) {
                         ForEach(icons) { icon in
-                            Button { choose(icon) } label: {
-                                VStack(spacing: 8) {
-                                    Image(systemName: icon.symbol)
-                                        .font(.title2)
-                                        .frame(width: 48, height: 48)
-                                        .background(store.tint(for: place).color.opacity(0.12), in: .circle)
-                                        .overlay(alignment: .bottomTrailing) {
-                                            if store.icon(for: place) == icon {
-                                                Image(systemName: "checkmark.circle.fill")
-                                                    .symbolRenderingMode(.palette)
-                                                    .foregroundStyle(Color(uiColor: .systemBackground), store.tint(for: place).color)
-                                                    .font(.body)
-                                            }
-                                        }
-                                    Text(icon.title).font(.caption).lineLimit(2)
-                                }
-                                .frame(maxWidth: .infinity, minHeight: 80)
-                                .contentShape(.rect)
+                            SavedPlaceIconCell(
+                                icon: icon,
+                                tintColor: selectedTint.color,
+                                isSelected: selectedIcon == icon
+                            ) {
+                                choose(icon)
                             }
-                            .buttonStyle(.plain)
-                            .foregroundStyle(store.tint(for: place).color)
-                            .accessibilityLabel(icon.title)
-                            .accessibilityValue(store.icon(for: place) == icon ? "Selected" : "Not selected")
-                            .accessibilityIdentifier("saved.icon.option.\(icon.rawValue)")
                         }
                     }
                 }

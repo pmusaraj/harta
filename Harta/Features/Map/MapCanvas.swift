@@ -12,6 +12,8 @@ struct MapCanvas: UIViewRepresentable {
     var onDeselect: (() -> Void)?
     var compactPlaceCard = false
     var savedPlaces: [Place] = []
+    var liveEVStations: [EVStationAvailability] = []
+    var onSelectEVStation: ((EVStationAvailability) -> Void)?
     @AppStorage(MapStyle.preferenceKey) private var mapStyle: MapStyle = .everyday
     @AppStorage(MapOverlay.preferenceKey) private var overlays = 0
     @Environment(\.colorScheme) private var colorScheme
@@ -34,11 +36,13 @@ struct MapCanvas: UIViewRepresentable {
         view.automaticallyAdjustsContentInset = false
         view.accessibilityLabel = "Map. Use Search to find a place, or press and hold to drop a pin."
         context.coordinator.overlaySelection = overlays
+        context.coordinator.isDarkStyle = (colorScheme == .dark)
+        context.coordinator.liveEVStations = liveEVStations
         context.coordinator.lastCameraRequest = model.cameraRequest
         context.coordinator.lastReloadRequest = model.styleReloadRequest
-        let press = UILongPressGestureRecognizer(target: context.coordinator,
-                                                 action: #selector(MapCoordinator.dropPin(_:)))
         if !isNavigating {
+            let press = UILongPressGestureRecognizer(target: context.coordinator,
+                                                     action: #selector(MapCoordinator.dropPin(_:)))
             view.addGestureRecognizer(press)
             let tap = UITapGestureRecognizer(target: context.coordinator,
                                              action: #selector(MapCoordinator.selectOverlay(_:)))
@@ -57,8 +61,10 @@ struct MapCanvas: UIViewRepresentable {
     func updateUIView(_ view: MLNMapView, context: Context) {
         let coordinator = context.coordinator
         coordinator.overlaySelection = overlays
+        coordinator.isDarkStyle = (colorScheme == .dark)
         coordinator.updateOverlays(on: view)
         coordinator.onSelect = onSelect
+        coordinator.onSelectEVStation = onSelectEVStation
         coordinator.onPan = onPan
         coordinator.onDeselect = onDeselect
         coordinator.fitsRouteCamera = !isNavigating
@@ -81,6 +87,7 @@ struct MapCanvas: UIViewRepresentable {
         coordinator.updateRoute(on: view, directions: directions, animated: !reduceMotion)
         coordinator.updateAnnotations(on: view, selected: model.selectedPlace, user: userCoordinate,
                                       isDark: colorScheme == .dark, saved: savedPlaces)
+        coordinator.updateLiveEVChargers(on: view, stations: liveEVStations, isDark: colorScheme == .dark)
     }
 
     static func dismantleUIView(_ view: MLNMapView, coordinator: MapCoordinator) {

@@ -5,18 +5,25 @@ import SwiftUI
 final class MapCoordinator: NSObject, @preconcurrency MLNMapViewDelegate {
     let model: MapModel
     var onSelect: (Place) -> Void
+    var onSelectEVStation: ((EVStationAvailability) -> Void)?
     var onDeselect: (() -> Void)?
     var onPan: (() -> Void)?
     var fitsRouteCamera = true
     var overlaySelection = 0
+    var isDarkStyle = false
+    var liveEVStations: [EVStationAvailability] = []
+    var liveEVStationsByID: [String: EVStationAvailability] = [:]
+    var lastLiveEVSignature = ""
     var lastRouteCameraRequest: UUID?
     var routeID: UUID?
     var stepID: Int?
     var routeDirections: DirectionsModel?
     var lastCameraRequest: UUID?
     var lastReloadRequest: UUID?
+    var lastOverlaySelection: Int?
     private var selectedAnnotation: PlaceMapAnnotation?
     private var savedAnnotations: [String: PlaceMapAnnotation] = [:]
+    private var lastSavedPlaces: [Place] = []
     private var locationAnnotation: MLNPointAnnotation?
     private var selectedPlace: Place?
     private var usesDarkMarkers = false
@@ -46,8 +53,11 @@ final class MapCoordinator: NSObject, @preconcurrency MLNMapViewDelegate {
     }
 
     func mapView(_ mapView: MLNMapView, didFinishLoading style: MLNStyle) {
-        installOverlayImages(in: style)
+        installOverlayImages(in: style, isDark: isDarkStyle)
+        lastOverlaySelection = nil
         updateOverlays(on: mapView)
+        lastLiveEVSignature = ""
+        updateLiveEVChargers(on: mapView, stations: liveEVStations, isDark: isDarkStyle)
         routeID = nil
         if let routeDirections { updateRoute(on: mapView, directions: routeDirections, animated: false) }
     }
@@ -115,8 +125,10 @@ final class MapCoordinator: NSObject, @preconcurrency MLNMapViewDelegate {
                            saved: [Place] = []) {
         let appearanceChanged = usesDarkMarkers != isDark
         usesDarkMarkers = isDark
-        let selectedTint = saved.first { $0.id == selected?.id }?.tint ?? .teal
-        let selectedIcon = saved.first { $0.id == selected?.id }?.icon ?? selected?.suggestedIcon
+        let savedSelected = selected.flatMap { target in saved.first { $0.id == target.id } }
+        let selectedTint = savedSelected?.tint ?? .teal
+        let selectedIcon = savedSelected?.icon ?? selected?.suggestedIcon
+        let selectedIDChanged = selectedPlace?.id != selected?.id
         if selectedPlace != selected || selectedAnnotation?.icon != selectedIcon || selectedAnnotation?.tint != selectedTint || appearanceChanged {
             if let selectedAnnotation { map.removeAnnotation(selectedAnnotation) }
             selectedAnnotation = nil
@@ -127,18 +139,21 @@ final class MapCoordinator: NSObject, @preconcurrency MLNMapViewDelegate {
                 map.addAnnotation(annotation)
             }
         }
-        let visibleSaved = saved.filter { $0.id != selected?.id }
-        let savedByID = Dictionary(visibleSaved.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        for (id, annotation) in savedAnnotations {
-            if savedByID[id] != annotation.place || appearanceChanged {
-                map.removeAnnotation(annotation)
-                savedAnnotations.removeValue(forKey: id)
+        if saved != lastSavedPlaces || appearanceChanged || selectedIDChanged {
+            lastSavedPlaces = saved
+            let visibleSaved = saved.filter { $0.id != selected?.id }
+            let savedByID = Dictionary(visibleSaved.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            for (id, annotation) in savedAnnotations {
+                if savedByID[id] != annotation.place || appearanceChanged {
+                    map.removeAnnotation(annotation)
+                    savedAnnotations.removeValue(forKey: id)
+                }
             }
-        }
-        for place in visibleSaved where savedAnnotations[place.id] == nil {
-            let annotation = PlaceMapAnnotation(place: place, icon: place.icon, isSelected: false, tint: place.tint)
-            savedAnnotations[place.id] = annotation
-            map.addAnnotation(annotation)
+            for place in visibleSaved where savedAnnotations[place.id] == nil {
+                let annotation = PlaceMapAnnotation(place: place, icon: place.icon, isSelected: false, tint: place.tint)
+                savedAnnotations[place.id] = annotation
+                map.addAnnotation(annotation)
+            }
         }
         if let user {
             if let locationAnnotation {
@@ -152,6 +167,9 @@ final class MapCoordinator: NSObject, @preconcurrency MLNMapViewDelegate {
                 locationAnnotation = annotation
                 map.addAnnotation(annotation)
             }
+        } else if let locationAnnotation {
+            map.removeAnnotation(locationAnnotation)
+            self.locationAnnotation = nil
         }
     }
 

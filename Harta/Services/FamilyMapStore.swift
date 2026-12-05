@@ -19,9 +19,13 @@ final class FamilyMapStore {
     var presentedShare: CloudSharePresentation?
 
     var activeStore: SavedPlacesStore { showingFamily && joined != nil ? family : personal }
-    var container: CKContainer { CKContainer(identifier: Self.containerIdentifier) }
-    private let defaults = UserDefaults.standard
-    private let ownerID = CKRecord.ID(recordName: "FamilyMap", zoneID: CKRecordZone.ID(zoneName: "FamilyMap"))
+    let container = CKContainer(identifier: containerIdentifier)
+    @ObservationIgnored private let defaults = UserDefaults.standard
+    @ObservationIgnored private let ownerID = CKRecord.ID(recordName: "FamilyMap", zoneID: CKRecordZone.ID(zoneName: "FamilyMap"))
+    @ObservationIgnored private var refreshQueued = false
+    @ObservationIgnored private var idleWaiters: [CheckedContinuation<Void, Never>] = []
+    @ObservationIgnored private var ownerChangeTag: String?
+    @ObservationIgnored private var joinedChangeTag: String?
 
     private init() {
         enabled = UserDefaults.standard.bool(forKey: "familyMap.enabled")
@@ -31,30 +35,38 @@ final class FamilyMapStore {
     }
 
     func refresh() async {
-        guard !busy, enabled || joined != nil else { return }
+        guard enabled || joined != nil else { return }
+        if busy {
+            refreshQueued = true
+            return
+        }
         busy = true
-        defer { busy = false }
-        do {
-            try await checkAccount()
-            // A failure syncing a user's own map must not prevent their joined map from syncing.
-            var syncError: Error?
-            if enabled {
-                do { try await syncOwner() } catch { syncError = error }
-            }
-            if let joined {
-                do { try await syncJoined(joined) } catch { syncError = error }
-            }
-            if let syncError { throw syncError }
-            lastSynced = .now
-            status = "Up to date"
-            errorMessage = nil
-        } catch { report(error) }
+        defer { finishBusy() }
+        while true {
+            refreshQueued = false
+            do {
+                try await checkAccount()
+                // A failure syncing a user's own map must not prevent their joined map from syncing.
+                var syncError: Error?
+                if enabled {
+                    do { try await syncOwner() } catch { syncError = error }
+                }
+                if let joined {
+                    do { try await syncJoined(joined) } catch { syncError = error }
+                }
+                if let syncError { throw syncError }
+                lastSynced = .now
+                status = "Up to date"
+                errorMessage = nil
+            } catch { report(error) }
+            guard refreshQueued, enabled || joined != nil else { break }
+        }
     }
 
     func sharePersonalMap() async {
         guard !busy else { return }
         busy = true
-        defer { busy = false }
+        defer { finishBusy(drainRefreshQueue: true) }
         do {
             try await checkAccount()
             _ = try await container.privateCloudDatabase.save(CKRecordZone(zoneID: ownerID.zoneID))
@@ -77,6 +89,7 @@ final class FamilyMapStore {
                 guard let savedShare = try result.saveResults[share.recordID]?.get() as? CKShare else {
                     throw SyncError.invalidShare
                 }
+                ownerChangeTag = (try? result.saveResults[root.recordID]?.get())?.recordChangeTag ?? ownerChangeTag
                 presentedShare = CloudSharePresentation(share: savedShare)
             }
             errorMessage = nil
@@ -87,11 +100,10 @@ final class FamilyMapStore {
     func accept(_ metadata: CKShare.Metadata) async {
         guard metadata.containerIdentifier == Self.containerIdentifier else { return }
         // Share acceptance can arrive while a foreground refresh is running.
-        while busy {
-            do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
-        }
+        await waitUntilIdle()
+        guard !Task.isCancelled else { return }
         busy = true
-        defer { busy = false }
+        defer { finishBusy(drainRefreshQueue: true) }
         do {
             try await checkAccount()
             guard let rootID = metadata.hierarchicalRootRecordID else { throw SyncError.invalidShare }
@@ -102,6 +114,7 @@ final class FamilyMapStore {
             _ = try await container.accept(metadata)
             let reference = FamilyMapReference(rootID)
             if joined != reference {
+                joinedChangeTag = nil
                 guard family.replaceCloud([]) else { throw SyncError.localSave }
                 family.setReadOnly(true)
             }
@@ -118,7 +131,7 @@ final class FamilyMapStore {
     func manageJoinedMap() async {
         guard !busy, let joined else { return }
         busy = true
-        defer { busy = false }
+        defer { finishBusy(drainRefreshQueue: true) }
         do {
             try await checkAccount()
             let root = try await container.sharedCloudDatabase.record(for: joined.recordID)
@@ -136,6 +149,25 @@ final class FamilyMapStore {
         Task { await refresh() }
     }
 
+    private func finishBusy(drainRefreshQueue: Bool = false) {
+        busy = false
+        let waiters = idleWaiters
+        idleWaiters.removeAll()
+        for waiter in waiters { waiter.resume() }
+        if drainRefreshQueue, refreshQueued, enabled || joined != nil, idleWaiters.isEmpty {
+            refreshQueued = false
+            Task { await refresh() }
+        }
+    }
+
+    private func waitUntilIdle() async {
+        while busy {
+            await withCheckedContinuation { continuation in
+                idleWaiters.append(continuation)
+            }
+        }
+    }
+
     private func checkAccount() async throws {
         let accountStatus = try await container.accountStatus()
         if accountStatus == .noAccount || accountStatus == .restricted { forgetFamily() }
@@ -143,6 +175,7 @@ final class FamilyMapStore {
         let account = try await container.userRecordID().recordName
         if let previous = defaults.string(forKey: "familyMap.account"), previous != account {
             // Never upload the previous user's cache into a different iCloud account.
+            ownerChangeTag = nil
             forgetFamily()
             throw SyncError.accountChanged
         }
@@ -151,6 +184,17 @@ final class FamilyMapStore {
 
     private func syncOwner() async throws {
         let database = container.privateCloudDatabase
+        if !personal.hasPendingChanges, let ownerChangeTag {
+            do {
+                let headers = try await database.records(for: [ownerID], desiredKeys: [])
+                if let result = headers[ownerID] {
+                    let header = try result.get()
+                    if header.recordChangeTag == ownerChangeTag { return }
+                }
+            } catch let error as CKError where error.code == .unknownItem {
+                self.ownerChangeTag = nil
+            }
+        }
         for attempt in 0..<3 {
             do {
                 let record: CKRecord
@@ -158,10 +202,13 @@ final class FamilyMapStore {
                 catch let error as CKError where error.code == .unknownItem {
                     record = CKRecord(recordType: "FamilyMap", recordID: ownerID)
                 }
-                try await SavedPlacesSync.sync(store: personal, remote: decode(record),
+                var latestRecord = record
+                let remote = try await decode(record)
+                try await SavedPlacesSync.sync(store: personal, remote: remote,
                                                isNew: record.creationDate == nil) { places in
-                    try await self.upload(places, to: record, database: database)
+                    latestRecord = try await self.upload(places, to: record, database: database)
                 }
+                ownerChangeTag = latestRecord.recordChangeTag
                 return
             } catch let error as CKError where error.code == .serverRecordChanged && attempt < 2 {
                 // Fetch the latest version and merge again. Never acknowledge a rejected write.
@@ -173,15 +220,50 @@ final class FamilyMapStore {
     private func syncJoined(_ reference: FamilyMapReference) async throws {
         let database = container.sharedCloudDatabase
         for attempt in 0..<3 {
+            let header: CKRecord
+            do {
+                let headers = try await database.records(for: [reference.recordID], desiredKeys: [])
+                guard let result = headers[reference.recordID] else { throw SyncError.invalidShare }
+                header = try result.get()
+            } catch let error as CKError where error.code == .unknownItem || error.code == .zoneNotFound || error.code == .permissionFailure {
+                forgetFamily()
+                throw SyncError.accessRemoved
+            }
+
+            var resolvedShare: CKShare?
+            if let shareID = header.share?.recordID {
+                do {
+                    guard let fetchedShare = try await database.record(for: shareID) as? CKShare else {
+                        throw SyncError.invalidShare
+                    }
+                    resolvedShare = fetchedShare
+                } catch let error as CKError where error.code == .unknownItem || error.code == .zoneNotFound || error.code == .permissionFailure {
+                    forgetFamily()
+                    throw SyncError.accessRemoved
+                }
+                let canEdit = resolvedShare?.currentUserParticipant?.permission == .readWrite
+                family.setReadOnly(!canEdit)
+                if let changeTag = header.recordChangeTag,
+                   changeTag == joinedChangeTag,
+                   (!canEdit || !family.hasPendingChanges) {
+                    if !canEdit && family.hasPendingChanges { throw SyncError.editPermissionRemoved }
+                    return
+                }
+            }
+
             let record: CKRecord
             let share: CKShare
             do {
                 record = try await database.record(for: reference.recordID)
-                guard let shareID = record.share?.recordID,
-                      let fetchedShare = try await database.record(for: shareID) as? CKShare else {
-                    throw SyncError.invalidShare
+                if let resolvedShare {
+                    share = resolvedShare
+                } else {
+                    guard let shareID = record.share?.recordID,
+                          let fetchedShare = try await database.record(for: shareID) as? CKShare else {
+                        throw SyncError.invalidShare
+                    }
+                    share = fetchedShare
                 }
-                share = fetchedShare
             } catch let error as CKError where error.code == .unknownItem || error.code == .zoneNotFound || error.code == .permissionFailure {
                 forgetFamily()
                 throw SyncError.accessRemoved
@@ -190,17 +272,20 @@ final class FamilyMapStore {
             // Recheck server permissions before each upload, including conflict retries.
             let canEdit = share.currentUserParticipant?.permission == .readWrite
             family.setReadOnly(!canEdit)
-            let remote = try decode(record)
+            let remote = try await decode(record)
             guard canEdit else {
                 // Retain unsent edits if an editor becomes a viewer; do not silently discard them.
                 guard family.receiveCloud(remote) else { throw SyncError.localSave }
+                joinedChangeTag = record.recordChangeTag
                 if family.hasPendingChanges { throw SyncError.editPermissionRemoved }
                 return
             }
+            var latestRecord = record
             do {
                 try await SavedPlacesSync.sync(store: family, remote: remote) { places in
-                    try await self.upload(places, to: record, database: database)
+                    latestRecord = try await self.upload(places, to: record, database: database)
                 }
+                joinedChangeTag = latestRecord.recordChangeTag
                 return
             } catch let error as CKError where error.code == .serverRecordChanged && attempt < 2 {
                 continue
@@ -212,28 +297,40 @@ final class FamilyMapStore {
         }
     }
 
-    private func upload(_ places: [Place], to record: CKRecord, database: CKDatabase) async throws {
-        let file = URL.temporaryDirectory.appending(path: "family-map-\(UUID().uuidString).json")
+    private func upload(_ places: [Place], to record: CKRecord, database: CKDatabase) async throws -> CKRecord {
+        let file = try await Task.detached(priority: .utility) {
+            let file = URL.temporaryDirectory.appending(path: "family-map-\(UUID().uuidString).json")
+            do {
+                try JSONEncoder().encode(places).write(to: file, options: .atomic)
+                return file
+            } catch {
+                try? FileManager.default.removeItem(at: file)
+                throw error
+            }
+        }.value
         defer { try? FileManager.default.removeItem(at: file) }
-        try JSONEncoder().encode(places).write(to: file, options: .atomic)
         record["places"] = CKAsset(fileURL: file)
         // Reject stale snapshots in both private and shared databases.
-        _ = try await database.save(record)
+        return try await database.save(record)
     }
 
-    private func decode(_ record: CKRecord) throws -> [Place] {
+    private func decode(_ record: CKRecord) async throws -> [Place] {
         guard let asset = record["places"] as? CKAsset else {
             if record.creationDate == nil { return [] }
             throw SyncError.invalidShare
         }
         guard let url = asset.fileURL else { throw SyncError.invalidShare }
-        let places = try JSONDecoder().decode([Place].self, from: Data(contentsOf: url))
-        guard Set(places.map(\.id)).count == places.count else { throw SyncError.invalidShare }
-        return places
+        return try await Task.detached(priority: .utility) {
+            let data = try Data(contentsOf: url)
+            let places = try JSONDecoder().decode([Place].self, from: data)
+            guard Set(places.map(\.id)).count == places.count else { throw SyncError.invalidShare }
+            return places
+        }.value
     }
 
     private func forgetFamily() {
         joined = nil
+        joinedChangeTag = nil
         showingFamily = false
         defaults.removeObject(forKey: "familyMap.joined")
         family.setReadOnly(true)

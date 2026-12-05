@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct MapLayersSheet: View {
+    let onFindLiveChargers: () -> Void
     @AppStorage(MapOverlay.preferenceKey) private var selection = 0
     @Environment(\.dismiss) private var dismiss
 
@@ -14,8 +15,16 @@ struct MapLayersSheet: View {
                 } footer: {
                     Text("Layers work with every map style. Zoom in to see places and paths. Coverage varies by area; missing markers don’t mean no places exist.")
                 }
-                Button("Turn off all layers") { selection = 0 }
-                    .disabled(MapOverlay.enabledCount(in: selection) == 0)
+                Section {
+                    Button("Turn off all layers") { selection = 0 }
+                        .disabled(MapOverlay.enabledCount(in: selection) == 0)
+                }
+                Section {
+                    Button("Find live chargers nearby", systemImage: "bolt.car.fill", action: onFindLiveChargers)
+                        .accessibilityIdentifier("layers.liveChargers")
+                } footer: {
+                    Text("Checks live EV charger availability around your location or map center via TomTom.")
+                }
             }
             .navigationTitle("Map layers")
             .navigationBarTitleDisplayMode(.inline)

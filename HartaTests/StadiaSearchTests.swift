@@ -65,4 +65,25 @@ struct StadiaSearchTests {
         }
         #expect(StadiaTestURLProtocol.requests.count == 1)
     }
+
+    @Test func usesAuthorizationHeaderAndRoundsJitteredCoordinatesForCache() async throws {
+        StadiaTestURLProtocol.requests = []
+        StadiaTestURLProtocol.status = 200
+        StadiaTestURLProtocol.body = #"{"features":[{"properties":{"gid":"osm:1","name":"Library","coarse_location":"Toronto"}}]}"#
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StadiaTestURLProtocol.self]
+        let session = URLSession(configuration: configuration)
+        defer { session.invalidateAndCancel() }
+        let service = StadiaSearchService(apiKey: "test-key", session: session)
+
+        let first = try await service.suggestions(query: "Library", latitude: 43.64261, longitude: -79.38711)
+        let second = try await service.suggestions(query: "Library", latitude: 43.64262, longitude: -79.38712)
+        #expect(first == second)
+        #expect(StadiaTestURLProtocol.requests.count == 1)
+
+        let request = try #require(StadiaTestURLProtocol.requests.first)
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Stadia-Auth test-key")
+        let items = URLComponents(url: try #require(request.url), resolvingAgainstBaseURL: false)?.queryItems ?? []
+        #expect(!items.contains { $0.name == "api_key" })
+    }
 }

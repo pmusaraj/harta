@@ -198,4 +198,29 @@ struct SavedPlacesStoreTests {
         #expect(all.first == .bookmark)
     }
 
+    @Test func localEditVersionAndLookupTrackOnlyLocalMutations() throws {
+        let file = URL.temporaryDirectory.appending(path: "edit-version-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let store = SavedPlacesStore(fileURL: file)
+        #expect(store.localEditVersion == 0)
+        #expect(store.place(withID: place.id) == nil)
+
+        store.toggle(place)
+        #expect(store.localEditVersion == 1)
+        #expect(store.place(withID: place.id) == place)
+
+        #expect(store.rename(place, to: "Renamed"))
+        #expect(store.localEditVersion == 2)
+        #expect(store.place(withID: place.id)?.name == "Renamed")
+
+        // Cloud synchronization must not bump localEditVersion or re-trigger refresh loops.
+        #expect(store.receiveCloud(store.places, uploadedLocal: store.places))
+        #expect(store.localEditVersion == 2)
+
+        // Identical cloud receive succeeds without dirtying state.
+        #expect(store.receiveCloud(store.places))
+        #expect(store.localEditVersion == 2)
+        #expect(!store.hasPendingChanges)
+    }
+
 }

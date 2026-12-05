@@ -35,8 +35,10 @@ actor StadiaSearchService: PlaceSearching {
             guard latitude.isFinite, longitude.isFinite, (-90...90).contains(latitude), (-180...180).contains(longitude) else {
                 throw URLError(.badURL)
             }
-            items += [URLQueryItem(name: "focus.point.lat", value: String(latitude)),
-                      URLQueryItem(name: "focus.point.lon", value: String(longitude))]
+            let roundedLatitude = (latitude * 10_000).rounded() / 10_000
+            let roundedLongitude = (longitude * 10_000).rounded() / 10_000
+            items += [URLQueryItem(name: "focus.point.lat", value: String(roundedLatitude)),
+                      URLQueryItem(name: "focus.point.lon", value: String(roundedLongitude))]
         }
         return items
     }
@@ -46,20 +48,22 @@ actor StadiaSearchService: PlaceSearching {
         guard var components = URLComponents(url: endpoint.appendingPathComponent(path), resolvingAgainstBaseURL: false) else {
             throw URLError(.badURL)
         }
-        components.queryItems = items + [URLQueryItem(name: "api_key", value: apiKey),
-                                        URLQueryItem(name: "lang", value: Locale.preferredLanguages.first ?? "en")]
+        components.queryItems = items + [URLQueryItem(name: "lang", value: Locale.preferredLanguages.first ?? "en")]
         guard let url = components.url else { throw URLError(.badURL) }
         try Task.checkCancellation()
-        if let cached = cache[url], Date().timeIntervalSince(cached.date) < 300 { return cached.response }
+        let now = Date.now
+        if let cached = cache[url], now.timeIntervalSince(cached.date) < 300 { return cached.response }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
-        request.setValue("Harta-iOS/0.1", forHTTPHeaderField: "User-Agent")
+        try AppConfiguration.authenticate(&request, apiKey: apiKey)
+        request.setValue(AppConfiguration.userAgent, forHTTPHeaderField: "User-Agent")
         let (data, response) = try await session.data(for: request)
         try Task.checkCancellation()
         try StadiaServiceError.validate(response)
         let decoded = try JSONDecoder().decode(StadiaResponse.self, from: data)
-        cache = cache.filter { Date().timeIntervalSince($0.value.date) < 300 }
+        let completedAt = Date.now
+        cache = cache.filter { completedAt.timeIntervalSince($0.value.date) < 300 }
         if cache.count >= 30, let oldest = cache.min(by: { $0.value.date < $1.value.date })?.key { cache.removeValue(forKey: oldest) }
-        cache[url] = (Date(), decoded)
+        cache[url] = (completedAt, decoded)
         return decoded
     }
 }

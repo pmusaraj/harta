@@ -9,6 +9,9 @@ final class SavedPlacesStore {
     private var canWrite = true
     private(set) var isReadOnly: Bool
     private(set) var cloudBaseline: [Place] = []
+    private(set) var localEditVersion = 0
+    @ObservationIgnored private var placesByID: [String: Place] = [:]
+    @ObservationIgnored private var hasSavedSnapshot = false
 
     private struct Snapshot: Codable {
         var places: [Place]
@@ -24,9 +27,11 @@ final class SavedPlacesStore {
             if let snapshot = try? JSONDecoder().decode(Snapshot.self, from: data) {
                 places = snapshot.places
                 cloudBaseline = snapshot.cloudBaseline
+                hasSavedSnapshot = true
             } else {
                 places = try JSONDecoder().decode([Place].self, from: data)
             }
+            placesByID = Dictionary(places.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         } catch {
             // Preserve unreadable data instead of overwriting it with an empty list.
             canWrite = false
@@ -34,7 +39,8 @@ final class SavedPlacesStore {
         }
     }
 
-    func contains(_ place: Place) -> Bool { places.contains { $0.id == place.id } }
+    func place(withID id: String) -> Place? { placesByID[id] }
+    func contains(_ place: Place) -> Bool { placesByID[place.id] != nil }
 
     var hasPendingChanges: Bool { places != cloudBaseline }
 
@@ -64,11 +70,11 @@ final class SavedPlacesStore {
         }
         var updated = places
         updated[index].name = trimmed
-        return persist(updated)
+        return persistLocal(updated)
     }
 
     func icon(for place: Place) -> SavedPlaceIcon? {
-        places.first { $0.id == place.id }?.icon
+        placesByID[place.id]?.icon
     }
 
     @discardableResult
@@ -80,11 +86,11 @@ final class SavedPlacesStore {
         guard let index = places.firstIndex(where: { $0.id == place.id }) else { return false }
         var updated = places
         updated[index].savedIcon = icon.rawValue
-        return persist(updated)
+        return persistLocal(updated)
     }
 
     func tint(for place: Place) -> SavedPlaceTint {
-        places.first { $0.id == place.id }?.tint ?? .teal
+        placesByID[place.id]?.tint ?? .teal
     }
 
     @discardableResult
@@ -96,7 +102,7 @@ final class SavedPlacesStore {
         guard let index = places.firstIndex(where: { $0.id == place.id }) else { return false }
         var updated = places
         updated[index].savedTint = tint.rawValue
-        return persist(updated)
+        return persistLocal(updated)
     }
 
     func toggle(_ place: Place) {
@@ -110,7 +116,7 @@ final class SavedPlacesStore {
         } else {
             updated.insert(place, at: 0)
         }
-        persist(updated)
+        persistLocal(updated)
     }
 
     func remove(ids: Set<String>) {
@@ -118,7 +124,9 @@ final class SavedPlacesStore {
             errorMessage = "This map cannot be edited. It is read-only or its saved file could not be read."
             return
         }
-        persist(places.filter { !ids.contains($0.id) })
+        let updated = places.filter { !ids.contains($0.id) }
+        guard updated.count != places.count else { return }
+        persistLocal(updated)
     }
 
     /// Commits cloud data and its baseline together, preserving edits made during the request.
@@ -131,13 +139,27 @@ final class SavedPlacesStore {
     }
 
     @discardableResult
+    private func persistLocal(_ updated: [Place]) -> Bool {
+        let saved = persist(updated)
+        if saved { localEditVersion += 1 }
+        return saved
+    }
+
+    @discardableResult
     private func persist(_ updated: [Place], baseline: [Place]? = nil) -> Bool {
+        let targetBaseline = baseline ?? cloudBaseline
+        if hasSavedSnapshot && updated == places && targetBaseline == cloudBaseline {
+            errorMessage = nil
+            return true
+        }
         do {
             try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(),
                                                     withIntermediateDirectories: true)
-            try JSONEncoder().encode(Snapshot(places: updated, cloudBaseline: baseline ?? cloudBaseline)).write(to: fileURL, options: .atomic)
+            try JSONEncoder().encode(Snapshot(places: updated, cloudBaseline: targetBaseline)).write(to: fileURL, options: .atomic)
             places = updated
+            placesByID = Dictionary(updated.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             if let baseline { cloudBaseline = baseline }
+            hasSavedSnapshot = true
             errorMessage = nil
             return true
         } catch {

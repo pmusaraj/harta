@@ -29,7 +29,7 @@ enum MapOverlay: Int, CaseIterable, Identifiable {
     }
     var detail: String {
         switch self {
-        case .chargers: "Charging locations, without live availability."
+        case .chargers: "Charging locations; tap a charger to check live availability."
         case .toilets: "Mapped toilets; access and opening hours vary."
         case .parking: "Car parks and parking entrances."
         case .cycling: "Cycleways and shared paths designated for cycling."
@@ -47,8 +47,10 @@ enum MapOverlay: Int, CaseIterable, Identifiable {
         case .essentials: "basket"
         }
     }
+    private static let allMask = allCases.reduce(0) { $0 | $1.rawValue }
+
     func isEnabled(in selection: Int) -> Bool { selection & rawValue != 0 }
     static func enabledCount(in selection: Int) -> Int {
-        allCases.filter { $0.isEnabled(in: selection) }.count
+        (selection & allMask).nonzeroBitCount
     }
 }

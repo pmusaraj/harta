@@ -12,7 +12,7 @@ Harta is currently a prototype. It requires iOS/iPadOS 26 or later and an intern
 - See an estimated travel time for your destination before starting navigation.
 - Follow turn-by-turn navigation with optional spoken guidance and automatic rerouting.
 - Choose from four map styles—Quiet, Everyday, Walking, and Explore—with light and dark appearances.
-- Show nearby EV chargers, toilets, parking, cycling paths, transit, and everyday essentials.
+- Show nearby EV chargers (with live stall availability when configured), toilets, parking, cycling paths, transit, and everyday essentials.
 
 Choose a destination and tap **Go** to start navigation. Navigation needs Precise Location permission. Voice guidance starts muted; turn it on to hear directions. Guidance can continue with the screen locked. Tap **End** to stop navigation.
 
@@ -32,11 +32,11 @@ Search prefers your current location when available. “Near me” requires a re
 
 Voice audio and transcripts are processed on device and are not saved or uploaded. Unmatched voice destinations use the same online search as typed queries. Saved places stay on your device unless you enable family sharing. Shared places are stored in iCloud and downloaded to invited members’ devices. Recent searches and preferences stay on your device. Harta has no analytics. Background location is used only during active navigation.
 
-Online services receive the information needed to respond: Stadia Maps receives search text (including partial queries), selected place identifiers and, when used, the current-location or map-center search bias, OpenFreeMap receives map tile requests, and Stadia Maps receives route coordinates and travel mode. These providers also receive your IP address. You can clear recent searches in the app.
+Online services receive the information needed to respond: Stadia Maps receives search text (including partial queries), selected place identifiers and, when used, the current-location or map-center search bias, OpenFreeMap receives map tile requests, Stadia Maps receives route coordinates and travel mode, and TomTom receives station or search-area coordinates when checking live EV charger availability. These providers also receive your IP address. You can clear recent searches in the app.
 
 ## Current limitations
 
-Offline maps and routing, live traffic, CarPlay, and Live Activities are not available. Navigation does not resume automatically after the app is terminated. Map coverage varies by region; place layers do not provide live availability, opening hours, or transit departures.
+Offline maps and routing, live traffic, CarPlay, and Live Activities are not available. Navigation does not resume automatically after the app is terminated. Map coverage varies by region; non-EV place layers do not provide live availability, opening hours, or transit departures, and live EV availability requires a TomTom API key.
 
 Harta is still being tested for navigation accuracy, background guidance, and battery use.
 

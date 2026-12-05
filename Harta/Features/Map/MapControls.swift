@@ -9,6 +9,8 @@ struct MapControls: View {
     @AppStorage(MapOverlay.preferenceKey) private var selection = 0
 
     var body: some View {
+        let enabledCount = MapOverlay.enabledCount(in: selection)
+
         HStack(alignment: .bottom) {
             Button("Saved", systemImage: "bookmark", action: onSaved)
                 .accessibilityIdentifier("map.saved")
@@ -20,8 +22,8 @@ struct MapControls: View {
                 Label("Layers", systemImage: "square.3.layers.3d")
                     .labelStyle(.iconOnly)
                     .overlay(alignment: .topTrailing) {
-                        if MapOverlay.enabledCount(in: selection) > 0 {
-                            Text(MapOverlay.enabledCount(in: selection).formatted())
+                        if enabledCount > 0 {
+                            Text(enabledCount.formatted())
                                 .font(.caption2.bold())
                                 .padding(4)
                                 .background(.regularMaterial, in: .circle)
@@ -33,7 +35,7 @@ struct MapControls: View {
             .frame(width: 48, height: 48)
             .background(.regularMaterial, in: .circle)
             .accessibilityLabel("Map layers")
-            .accessibilityValue("\(MapOverlay.enabledCount(in: selection)) enabled")
+            .accessibilityValue("\(enabledCount) enabled")
             .accessibilityIdentifier("map.layers")
             VStack(spacing: 12) {
                 MapSearchBar(action: onSearch)

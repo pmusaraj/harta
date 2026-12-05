@@ -1,4 +1,5 @@
 import Foundation
+import os
 import UIKit
 
 /// Preset IDs remain compatible with existing saves; custom symbols use a namespace.
@@ -6,19 +7,51 @@ struct SavedPlaceIcon: RawRepresentable, CaseIterable, Identifiable, Hashable, S
     let rawValue: String
     var id: String { rawValue }
 
+    private static let posixLocale = Locale(identifier: "en_US_POSIX")
+    private static let nonAlphanumerics = CharacterSet.alphanumerics.inverted
+    private static let symbolAvailability = OSAllocatedUnfairLock<[String: Bool]>(initialState: [:])
+    private static let presetsBySymbol: [String: Self] = Dictionary(uniqueKeysWithValues: allCases.map { ($0.symbol, $0) })
+
+    private static let sportMatches: [(SavedPlaceIcon, [String])] = [
+        (.football, ["american football", "football americain", "gridiron"]),
+        (.pickleball, ["pickleball"]),
+        (.badminton, ["badminton"]),
+        (.tennis, ["tennis"]),
+        (.basketball, ["basketball", "basket ball"]),
+        (.soccer, ["soccer", "football", "futbol", "futsal"]),
+        (.baseball, ["baseball", "base ball", "softball"]),
+        (.hockey, ["hockey"]),
+        (.golf, ["golf"]),
+        (.swimming, ["swimming", "swim", "aquatic", "aquatics", "piscine", "natation"]),
+        (.volleyball, ["volleyball", "volley ball"]),
+        (.cricket, ["cricket"]),
+        (.rugby, ["rugby"])
+    ]
+
     private init(preset: String) { rawValue = preset }
+
+    static func isSystemSymbolAvailable(_ name: String) -> Bool {
+        if let cached = symbolAvailability.withLock({ $0[name] }) { return cached }
+        let available = UIImage(systemName: name) != nil
+        symbolAvailability.withLock { $0[name] = available }
+        return available
+    }
+
+    static func preset(forSymbol symbol: String) -> Self? {
+        presetsBySymbol[symbol]
+    }
 
     init?(rawValue: String) {
         if Self.presets[rawValue] != nil {
             self.rawValue = rawValue
         } else if rawValue.hasPrefix("symbol:"),
-                  UIImage(systemName: String(rawValue.dropFirst(7))) != nil {
+                  Self.isSystemSymbolAvailable(String(rawValue.dropFirst(7))) {
             self.rawValue = rawValue
         } else { return nil }
     }
 
     init?(systemName: String) {
-        if let preset = Self.allCases.first(where: { $0.symbol == systemName }) {
+        if let preset = Self.presetsBySymbol[systemName] {
             self = preset
         } else {
             self.init(rawValue: "symbol:" + systemName)
@@ -26,7 +59,7 @@ struct SavedPlaceIcon: RawRepresentable, CaseIterable, Identifiable, Hashable, S
     }
 
     var title: String {
-        Self.presets[rawValue]?.title ?? symbol.replacingOccurrences(of: ".", with: " ").capitalized
+        Self.presets[rawValue]?.title ?? symbol.replacing(".", with: " ").capitalized
     }
     var symbol: String { Self.presets[rawValue]?.symbol ?? String(rawValue.dropFirst(7)) }
 
@@ -89,27 +122,11 @@ struct SavedPlaceIcon: RawRepresentable, CaseIterable, Identifiable, Hashable, S
     /// Match whole words in the venue name, never its address or partial words.
     /// Specific compound sports take precedence over their generic components.
     static func detected(in name: String) -> SavedPlaceIcon? {
-        let words = name.folding(options: [.diacriticInsensitive, .caseInsensitive],
-                                 locale: Locale(identifier: "en_US_POSIX"))
-            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+        let words = name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: posixLocale)
+            .components(separatedBy: nonAlphanumerics)
             .filter { !$0.isEmpty }
         let normalized = " " + words.joined(separator: " ") + " "
-        let matches: [(SavedPlaceIcon, [String])] = [
-            (.football, ["american football", "football americain", "gridiron"]),
-            (.pickleball, ["pickleball"]),
-            (.badminton, ["badminton"]),
-            (.tennis, ["tennis"]),
-            (.basketball, ["basketball", "basket ball"]),
-            (.soccer, ["soccer", "football", "futbol", "futsal"]),
-            (.baseball, ["baseball", "base ball", "softball"]),
-            (.hockey, ["hockey"]),
-            (.golf, ["golf"]),
-            (.swimming, ["swimming", "swim", "aquatic", "aquatics", "piscine", "natation"]),
-            (.volleyball, ["volleyball", "volley ball"]),
-            (.cricket, ["cricket"]),
-            (.rugby, ["rugby"])
-        ]
-        return matches.first { _, keywords in
+        return sportMatches.first { _, keywords in
             keywords.contains { normalized.contains(" " + $0 + " ") }
         }?.0
     }

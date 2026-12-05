@@ -80,8 +80,12 @@ struct LocationServiceTests {
         service.startTracking(requestPermission: true)
         service.locate()
         try await Task.sleep(for: .milliseconds(80))
+        #expect(service.error == .timedOut)
         #expect(service.errorMessage == "Finding your location took too long. Please try again.")
         #expect(!service.isLocating)
+        service.locationManager(manager, didUpdateLocations: [location(45)])
+        #expect(service.error == nil)
+        #expect(service.errorMessage == nil)
         service.stop()
     }
 
@@ -91,5 +95,21 @@ struct LocationServiceTests {
         #expect(!LocationService.isUsable(location(45, at: now.addingTimeInterval(-20)), now: now))
         #expect(!LocationService.isUsable(location(45, at: now.addingTimeInterval(10)), now: now))
         #expect(!LocationService.isUsable(location(100, at: now), now: now))
+    }
+
+    @Test func passiveDeniedLocationStaysQuietWhileExplicitLocateReportsError() {
+        let manager = TestLocationManager()
+        manager.status = .denied
+        let service = LocationService(manager: manager)
+
+        service.startTracking(requestPermission: true)
+        #expect(service.error == nil)
+        #expect(service.errorMessage == nil)
+        #expect(!service.isLocating)
+
+        service.locate()
+        #expect(service.error == .denied)
+        #expect(service.errorMessage != nil)
+        #expect(!service.isLocating)
     }
 }

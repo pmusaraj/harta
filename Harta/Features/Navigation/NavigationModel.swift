@@ -1,4 +1,3 @@
-import Combine
 import CoreLocation
 @preconcurrency import FerrostarCore
 import FerrostarCoreFFI
@@ -6,7 +5,8 @@ import Observation
 import UIKit
 
 @MainActor @Observable
-final class NavigationModel {
+final class NavigationModel: Identifiable {
+    let id = UUID()
     let destination: Place
     let mode: TravelMode
     let map = MapModel()
@@ -22,11 +22,12 @@ final class NavigationModel {
     var followsLocation = true
     @ObservationIgnored private var core: FerrostarCore?
     @ObservationIgnored private var provider: NavigationLocationProvider?
-    @ObservationIgnored private var subscriptions: Set<AnyCancellable> = []
+    @ObservationIgnored private var stateTask: Task<Void, Never>?
+    @ObservationIgnored private var routeUpdatesTask: Task<Void, Never>?
     @ObservationIgnored private var routeTask: Task<Void, Never>?
     @ObservationIgnored private var watchdog: Task<Void, Never>?
     @ObservationIgnored private var generation = UUID()
-    @ObservationIgnored private var requestingRoute = false
+    private var requestingRoute = false
     @ObservationIgnored private var lastFixAt: Date?
     @ObservationIgnored private var previousIdleTimerDisabled = false
     @ObservationIgnored private var ownsIdleTimer = false
@@ -87,17 +88,17 @@ final class NavigationModel {
         }
         location.onLocation = { [weak self] fix in
             guard let self, token == self.generation else { return }
-            self.lastFixAt = Date(); self.gpsMessage = nil
+            self.lastFixAt = .now; self.gpsMessage = nil
             self.coordinate = fix.coordinates.clLocationCoordinate2D
             if self.core == nil && !self.requestingRoute { self.prepare(from: fix, token: token) }
         }
         location.startUpdating()
         watchdog = Task { [weak self] in
-            let started = Date()
+            let started = Date.now
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(5)) } catch { return }
                 guard let self, self.generation == token else { return }
-                if Date().timeIntervalSince(self.lastFixAt ?? started) > 20 {
+                if Date.now.timeIntervalSince(self.lastFixAt ?? started) > 20, self.gpsMessage == nil {
                     self.gpsMessage = "Waiting for a precise GPS signal. Guidance will resume when your position is available."
                     self.core?.spokenInstructionObserver.stopAndClearQueue()
                 }
@@ -110,14 +111,15 @@ final class NavigationModel {
         routeTask = Task { [weak self] in
             guard let self else { return }
             do {
-                let network = NavigationNetwork { [weak self] in
+                let network = NavigationNetwork { [weak self] message in
                     guard let self, self.generation == token else { return }
-                    self.errorMessage = "Couldn’t update the route. Check your connection and retry."
+                    self.errorMessage = message
                 }
+                let language = Locale.preferredLanguages.first ?? "en-US"
                 let engine = try FerrostarCore(
                     wellKnownRouteProvider: .valhalla(endpointUrl: AppConfiguration.routingEndpoint.absoluteString,
                                                      profile: mode.rawValue, optionsJson: nil)
-                        .withJsonOptions(options: ["language": "en-US", "units": "kilometers"]),
+                        .withJsonOptions(options: ["language": language, "units": "kilometers"]),
                     locationProvider: provider,
                     navigationControllerConfig: Self.configuration(mode: mode), networkSession: network,
                     spokenInstructionObserver: .initAVSpeechSynthesizer(isMuted: isMuted))
@@ -147,14 +149,18 @@ final class NavigationModel {
         }
     }
     private func observe(_ engine: FerrostarCore, token: UUID) {
-        engine.$state.receive(on: DispatchQueue.main).sink { [weak self] state in
-            // Ferrostar publishes navigation state on the main queue.
-            MainActor.assumeIsolated {
-                guard let self, self.generation == token, let state else { return }
+        stateTask?.cancel()
+        stateTask = Task { [weak self] in
+            for await state in engine.$state.values {
+                guard let self, self.generation == token, !Task.isCancelled else { return }
+                guard let state else { continue }
                 self.state = state
                 if let fix = state.preferredUserLocation {
-                    self.coordinate = fix.coordinates.clLocationCoordinate2D
-                    if self.followsLocation { self.map.locate(fix.coordinates.clLocationCoordinate2D) }
+                    let nextCoordinate = fix.coordinates.clLocationCoordinate2D
+                    let changed = self.coordinate?.latitude != nextCoordinate.latitude
+                        || self.coordinate?.longitude != nextCoordinate.longitude
+                    self.coordinate = nextCoordinate
+                    if self.followsLocation && changed { self.map.locate(nextCoordinate) }
                 }
                 if case .complete = state.tripState {
                     self.arrived = true
@@ -162,14 +168,16 @@ final class NavigationModel {
                 }
                 if !self.offRoute && !self.rerouting { self.errorMessage = nil }
             }
-        }.store(in: &subscriptions)
-        engine.$route.receive(on: DispatchQueue.main).sink { [weak self] route in
-            MainActor.assumeIsolated {
-                guard let self, self.generation == token, let route else { return }
+        }
+        routeUpdatesTask?.cancel()
+        routeUpdatesTask = Task { [weak self] in
+            for await route in engine.$route.values {
+                guard let self, self.generation == token, !Task.isCancelled else { return }
+                guard let route else { continue }
                 self.directions.showNavigationGeometry(route.geometry.map { .init(latitude: $0.lat, longitude: $0.lng) })
                 self.errorMessage = nil
             }
-        }.store(in: &subscriptions)
+        }
     }
     static func configuration(mode: TravelMode) -> SwiftNavigationControllerConfig {
         SwiftNavigationControllerConfig(
@@ -195,8 +203,9 @@ final class NavigationModel {
     }
     func stop() {
         generation = UUID()
+        stateTask?.cancel(); stateTask = nil
+        routeUpdatesTask?.cancel(); routeUpdatesTask = nil
         routeTask?.cancel(); routeTask = nil
-        subscriptions.removeAll()
         core?.stopNavigation(); core = nil
         finishTracking()
         provider = nil; requestingRoute = false

@@ -2,6 +2,22 @@ import CoreLocation
 import Foundation
 
 struct PlaceSearchRanking {
+    private struct QueryContext {
+        let queryTokens: [String]
+        let localityTokens: [String]
+        let queryCategory: SavedPlaceIcon?
+
+        init(request: PlaceSearchRequest) {
+            queryTokens = PlaceSearchRanking.tokens(request.destination)
+            if let locality = request.locality, !locality.isEmpty {
+                localityTokens = PlaceSearchRanking.tokens(locality)
+            } else {
+                localityTokens = []
+            }
+            queryCategory = PlaceSearchRanking.category(for: request.destination)
+        }
+    }
+
     static func tokens(_ text: String) -> [String] {
         VoiceCommand.normalized(text).split(separator: " ").map { word in
             let word = String(word)
@@ -37,17 +53,20 @@ struct PlaceSearchRanking {
     }
 
     static func relevance(_ place: Place, request: PlaceSearchRequest) -> Double {
-        if let locality = request.locality, !locality.isEmpty {
+        let context = QueryContext(request: request)
+        return relevance(place, nameTokens: tokens(place.name), context: context)
+    }
+
+    private static func relevance(_ place: Place, nameTokens: [String], context: QueryContext) -> Double {
+        if !context.localityTokens.isEmpty {
             let locationWords = tokens(place.address + " " + place.name)
-            guard tokens(locality).allSatisfy(locationWords.contains) else { return 0 }
+            guard context.localityTokens.allSatisfy(locationWords.contains) else { return 0 }
         }
-        let query = tokens(request.destination)
-        let name = tokens(place.name)
-        guard !query.isEmpty else { return 0 }
-        if query == name { return category(for: request.destination) == nil ? 100 : 80 }
-        if let category = category(for: request.destination), place.icon == category { return 80 }
-        if query.allSatisfy(name.contains) { return 85 }
-        if query.allSatisfy({ word in name.contains { similar(word, $0) } }) { return 70 }
+        guard !context.queryTokens.isEmpty else { return 0 }
+        if context.queryTokens == nameTokens { return context.queryCategory == nil ? 100 : 80 }
+        if let category = context.queryCategory, place.icon == category { return 80 }
+        if context.queryTokens.allSatisfy(nameTokens.contains) { return 85 }
+        if context.queryTokens.allSatisfy({ word in nameTokens.contains { similar(word, $0) } }) { return 70 }
         return 0
     }
 
@@ -78,36 +97,45 @@ struct PlaceSearchRanking {
 
     static func merge(saved: [Place], online: [Place], request: PlaceSearchRequest,
                       latitude: Double?, longitude: Double?) -> [Place] {
-        let matched = saved.filter { relevance($0, request: request) > 0 }
-        var combined = matched
+        let context = QueryContext(request: request)
+        var tokenCache: [String: [String]] = [:]
+        func nameTokens(for place: Place) -> [String] {
+            if let cached = tokenCache[place.name] { return cached }
+            let computed = tokens(place.name)
+            tokenCache[place.name] = computed
+            return computed
+        }
+        func isDuplicate(_ lhs: Place, _ rhs: Place) -> Bool {
+            if lhs.id == rhs.id { return true }
+            guard nameTokens(for: lhs) == nameTokens(for: rhs) else { return false }
+            return CLLocation(latitude: lhs.latitude, longitude: lhs.longitude)
+                .distance(from: CLLocation(latitude: rhs.latitude, longitude: rhs.longitude)) < 50
+        }
+
+        var combined = saved.filter { relevance($0, nameTokens: nameTokens(for: $0), context: context) > 0 }
         let savedByID = Dictionary(saved.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for place in online {
             // Preserve saved coordinates and icon metadata when the provider returns that place.
-            let candidate = savedByID[place.id] ?? saved.first(where: { duplicate($0, place) }) ?? place
-            if !combined.contains(where: { duplicate($0, candidate) }) { combined.append(candidate) }
+            let candidate = savedByID[place.id] ?? saved.first(where: { isDuplicate($0, place) }) ?? place
+            if !combined.contains(where: { isDuplicate($0, candidate) }) { combined.append(candidate) }
         }
         let savedIDs = Set(saved.map(\.id))
         let anchor: CLLocation? = if let latitude, let longitude, request.locality == nil {
             CLLocation(latitude: latitude, longitude: longitude)
         } else { nil }
         func score(_ place: Place) -> Double {
-            let relevance = relevance(place, request: request)
+            let relevanceScore = relevance(place, nameTokens: nameTokens(for: place), context: context)
             let distance = anchor.map {
                 $0.distance(from: CLLocation(latitude: place.latitude, longitude: place.longitude)) / 1000
             } ?? 0
-            let distancePenalty = relevance == 100 ? 0 : min(45, log2(1 + distance) * 6)
-            return max(45, relevance) + (savedIDs.contains(place.id) ? 10 : 0) - distancePenalty
+            let distancePenalty = relevanceScore == 100 ? 0 : min(45, log2(1 + distance) * 6)
+            return max(45, relevanceScore) + (savedIDs.contains(place.id) ? 10 : 0) - distancePenalty
         }
-        return combined.enumerated().sorted { lhs, rhs in
-            let a = score(lhs.element), b = score(rhs.element)
-            return a == b ? lhs.offset < rhs.offset : a > b
-        }.map(\.element)
-    }
-
-    private static func duplicate(_ lhs: Place, _ rhs: Place) -> Bool {
-        if lhs.id == rhs.id { return true }
-        guard tokens(lhs.name) == tokens(rhs.name) else { return false }
-        return CLLocation(latitude: lhs.latitude, longitude: lhs.longitude)
-            .distance(from: CLLocation(latitude: rhs.latitude, longitude: rhs.longitude)) < 50
+        let scored: [(offset: Int, place: Place, score: Double)] = combined.enumerated().map { offset, place in
+            (offset: offset, place: place, score: score(place))
+        }
+        return scored.sorted { lhs, rhs in
+            lhs.score == rhs.score ? lhs.offset < rhs.offset : lhs.score > rhs.score
+        }.map(\.place)
     }
 }

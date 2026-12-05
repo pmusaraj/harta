@@ -2,23 +2,40 @@ import UIKit
 @preconcurrency import MapLibre
 
 extension MapCoordinator {
+    private static let cachedLightOverlayImages: [String: UIImage] = buildOverlayImages(dark: false)
+    private static let cachedDarkOverlayImages: [String: UIImage] = buildOverlayImages(dark: true)
+    private static let darkChargerGrey = UIColor(red: 0x63 / 255.0, green: 0x63 / 255.0, blue: 0x66 / 255.0, alpha: 1)
+
     func updateOverlays(on map: MLNMapView) {
-        guard let style = map.style else { return }
+        guard let style = map.style, lastOverlaySelection != overlaySelection else { return }
         for overlay in MapOverlay.allCases {
             style.layer(withIdentifier: overlay.layerIdentifier)?.isVisible = overlay.isEnabled(in: overlaySelection)
         }
+        lastOverlaySelection = overlaySelection
     }
 
-    func installOverlayImages(in style: MLNStyle) {
+    func installOverlayImages(in style: MLNStyle, isDark: Bool) {
+        let images = isDark ? Self.cachedDarkOverlayImages : Self.cachedLightOverlayImages
+        for (name, image) in images {
+            style.setImage(image, forName: name)
+        }
+    }
+
+    private static func buildOverlayImages(dark: Bool) -> [String: UIImage] {
+        var images: [String: UIImage] = [:]
+        let uncheckedChargerColor = dark ? darkChargerGrey : .systemGray
         for overlay in MapOverlay.allCases where overlay != .cycling && overlay != .transit && overlay != .essentials {
             let color: UIColor = switch overlay {
-            case .chargers: .systemGreen
+            case .chargers: uncheckedChargerColor
             case .toilets: .systemTeal
             case .parking: .systemBlue
             default: .systemTeal
             }
-            installMarker(in: style, name: overlay.layerIdentifier, symbol: overlay.symbol, color: color)
+            images[overlay.layerIdentifier] = renderMarker(symbol: overlay.symbol, color: color, dark: dark)
         }
+        images[Self.liveEVAvailableImage] = renderMarker(symbol: MapOverlay.chargers.symbol, color: .systemGreen, dark: dark)
+        images[Self.liveEVUnavailableImage] = renderMarker(symbol: MapOverlay.chargers.symbol, color: uncheckedChargerColor, dark: dark)
+
         for kind in EssentialKind.allCases {
             let color: UIColor = switch kind {
             case .pharmacy: .systemGreen
@@ -26,22 +43,26 @@ extension MapCoordinator {
             case .grocery: .systemOrange
             case .atm: .systemTeal
             }
-            installMarker(in: style, name: kind.imageName, symbol: kind.symbol, color: color)
+            images[kind.imageName] = renderMarker(symbol: kind.symbol, color: color, dark: dark)
         }
         for kind in TransitKind.allCases {
-            installMarker(in: style, name: kind.imageName, symbol: kind.symbol,
-                          color: kind == .bus ? .systemBlue : .systemPurple)
+            images[kind.imageName] = renderMarker(symbol: kind.symbol,
+                                                  color: kind == .bus ? .systemBlue : .systemPurple,
+                                                  dark: dark)
         }
+        return images
     }
 
-    private func installMarker(in style: MLNStyle, name: String, symbol: String, color: UIColor) {
+    private static func renderMarker(symbol: String, color: UIColor, dark: Bool) -> UIImage {
         let diameter: CGFloat = 22
-        let image = UIGraphicsImageRenderer(size: CGSize(width: diameter, height: diameter)).image { _ in
-            color.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light)).setFill()
+        let trait = UITraitCollection(userInterfaceStyle: dark ? .dark : .light)
+        return UIGraphicsImageRenderer(size: CGSize(width: diameter, height: diameter)).image { _ in
+            color.resolvedColor(with: trait).setFill()
             let circle = UIBezierPath(ovalIn: CGRect(x: 1, y: 1, width: diameter - 2, height: diameter - 2))
             circle.fill()
-            UIColor.white.setStroke()
-            circle.lineWidth = 1.5
+            let strokeColor: UIColor = dark ? .white.withAlphaComponent(0.42) : .white
+            strokeColor.setStroke()
+            circle.lineWidth = dark ? 1.25 : 1.5
             circle.stroke()
             if let icon = UIImage(systemName: symbol,
                                   withConfiguration: UIImage.SymbolConfiguration(pointSize: 11, weight: .semibold))?
@@ -52,7 +73,6 @@ extension MapCoordinator {
                                      width: size.width, height: size.height))
             }
         }
-        style.setImage(image, forName: name)
     }
 
     @objc func selectOverlay(_ gesture: UITapGestureRecognizer) {
@@ -67,6 +87,10 @@ extension MapCoordinator {
         }
         if let saved = savedPlace(at: point, on: map) {
             onSelect(saved)
+            return
+        }
+        if let station = liveEVStation(at: point, on: map) {
+            onSelectEVStation?(station)
             return
         }
         let enabled = MapOverlay.allCases.filter { $0 != .cycling && $0.isEnabled(in: overlaySelection) }
@@ -87,8 +111,15 @@ extension MapCoordinator {
         let subclass = feature.attribute(forKey: "subclass") as? String ?? "Place"
         let kind = EssentialKind.from(subclass: subclass)?.title
             ?? TransitKind.from(subclass: subclass)?.title
-            ?? subclass.replacingOccurrences(of: "_", with: " ").capitalized
-        let name = feature.attribute(forKey: "name:en") as? String ?? feature.attribute(forKey: "name") as? String
+            ?? subclass.replacing("_", with: " ").capitalized
+        let preferredLanguage = Locale.preferredLanguages.first?
+            .split(whereSeparator: { $0 == "-" || $0 == "_" })
+            .first
+            .map(String.init)
+        let localizedName = preferredLanguage.flatMap { feature.attribute(forKey: "name:\($0)") as? String }
+        let name = localizedName
+            ?? feature.attribute(forKey: "name:en") as? String
+            ?? feature.attribute(forKey: "name") as? String
         let coordinate = feature.coordinate
         onSelect(Place(id: "overlay:\(coordinate.latitude):\(coordinate.longitude):\(kind)",
                        name: name.flatMap { $0.isEmpty ? nil : $0 } ?? kind, address: kind,

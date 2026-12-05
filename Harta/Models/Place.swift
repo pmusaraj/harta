@@ -41,6 +41,27 @@ struct Place: Identifiable, Codable, Equatable, Sendable {
         return url
     }
 
+    var isEVCharger: Bool {
+        let lowerID = id.lowercased()
+        if lowerID.hasPrefix("tomtom-ev:") { return true }
+        if lowerID.hasPrefix("overlay:") {
+            return lowerID.contains("charging") || lowerID.contains("ev charger")
+        }
+        let lowerName = name.lowercased()
+        let keywords = [
+            "charging station",
+            "ev charger",
+            "ev charging",
+            "supercharger",
+            "chargepoint",
+            "electrify america",
+            "fastned",
+            "ionity",
+            "evgo",
+        ]
+        return keywords.contains { lowerName.contains($0) }
+    }
+
     static func pin(at coordinate: CLLocationCoordinate2D) -> Place {
         Place(id: "pin:\(coordinate.latitude):\(coordinate.longitude)", name: "Dropped pin",
               address: "", latitude: coordinate.latitude, longitude: coordinate.longitude)

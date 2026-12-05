@@ -3,35 +3,43 @@ import CoreLocation
 
 struct PlaceSheet: View {
     let place: Place
+    var initialAvailability: EVStationAvailability? = nil
+    var onAvailabilityLoaded: ((EVStationAvailability) -> Void)? = nil
     @Bindable var store: SavedPlacesStore
     @Bindable var directionsModel: DirectionsModel
     let location: LocationService
     @Binding var detent: PresentationDetent
+    @Binding var isNavigating: Bool
     @State private var lastEstimateFix: LocationFix?
     @State private var showError = false
     @State private var showingRename = false
     @State private var editedName = ""
-    @State private var showingNavigation = false
+    @State private var activeNavigation: NavigationModel?
     @State private var editingIconFor: Place?
+    @State private var evAvailability = EVAvailabilityModel()
     @Environment(\.dismiss) private var dismiss
 
-    private var currentPlace: Place { store.places.first { $0.id == place.id } ?? place }
-    private var canRename: Bool { store.contains(place) && !store.isReadOnly }
-
     var body: some View {
+        let savedPlace = store.place(withID: place.id)
+        let currentPlace = savedPlace ?? place
+        let isSaved = savedPlace != nil
+        let canRename = isSaved && !store.isReadOnly
+        let savedIcon = savedPlace?.icon
+        let savedTint = savedPlace?.tint ?? .teal
+
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(spacing: 12) {
-                        if let icon = store.icon(for: place) {
+                        if let icon = savedIcon {
                             Button { editingIconFor = place } label: {
                                 Image(systemName: icon.symbol)
                                     .font(.title3)
                                     .frame(width: 44, height: 44)
-                                    .background(store.tint(for: place).color.opacity(0.12), in: .circle)
+                                    .background(savedTint.color.opacity(0.12), in: .circle)
                             }
                             .buttonStyle(.plain)
-                            .foregroundStyle(store.tint(for: place).color)
+                            .foregroundStyle(savedTint.color)
                             .accessibilityLabel("Change icon for \(currentPlace.name)")
                             .accessibilityValue(icon.title)
                             .accessibilityIdentifier("place.icon")
@@ -39,12 +47,16 @@ struct PlaceSheet: View {
                         }
                         Text(currentPlace.name).font(.title2).bold().lineLimit(2)
                             .contentShape(.rect)
-                            .onLongPressGesture(perform: beginRename)
+                            .onLongPressGesture {
+                                beginRename(currentPlace: currentPlace, canRename: canRename)
+                            }
                             .accessibilityIdentifier("place.name")
                             .accessibilityHint(canRename ? "Touch and hold to rename" : "")
                             .accessibilityActions {
                                 if canRename {
-                                    Button("Rename saved place", action: beginRename)
+                                    Button("Rename saved place") {
+                                        beginRename(currentPlace: currentPlace, canRename: canRename)
+                                    }
                                 }
                             }
                             .alert("Rename saved place", isPresented: $showingRename) {
@@ -66,7 +78,7 @@ struct PlaceSheet: View {
                     }.pickerStyle(.segmented)
                     HStack {
                         Button {
-                            showingNavigation = true
+                            activeNavigation = NavigationModel(destination: currentPlace, mode: directionsModel.mode)
                         } label: {
                             Label(goLabel, systemImage: "location.north.fill")
                                 .frame(maxWidth: .infinity, minHeight: 32)
@@ -74,13 +86,18 @@ struct PlaceSheet: View {
                         .buttonStyle(.borderedProminent)
                         .accessibilityIdentifier("place.go")
                         Button(action: save) {
-                            Label(store.contains(place) ? "Saved" : "Save",
-                                  systemImage: store.contains(place) ? "bookmark.fill" : "bookmark")
+                            Label(isSaved ? "Saved" : "Save",
+                                  systemImage: isSaved ? "bookmark.fill" : "bookmark")
                                 .frame(maxWidth: .infinity, minHeight: 32)
                         }
                         .buttonStyle(.bordered)
                         .accessibilityIdentifier("place.save")
                         .disabled(store.isReadOnly)
+                    }
+                    if currentPlace.isEVCharger {
+                        EVAvailabilityCard(state: evAvailability.state) {
+                            evAvailability.refresh(for: currentPlace)
+                        }
                     }
                     if detent != .height(320) {
                         Divider()
@@ -102,25 +119,44 @@ struct PlaceSheet: View {
         .sheet(item: $editingIconFor) { place in
             SavedPlaceIconPicker(place: place, store: store)
         }
-        .fullScreenCover(isPresented: $showingNavigation) {
-            NavigationScreen(destination: currentPlace, mode: directionsModel.mode)
+        .fullScreenCover(item: $activeNavigation, onDismiss: { isNavigating = false }) { navigation in
+            NavigationScreen(model: navigation)
+        }
+        .onChange(of: activeNavigation != nil) { _, navigating in
+            isNavigating = navigating
+        }
+        .onDisappear {
+            evAvailability.cancel()
+        }
+        .onChange(of: evAvailability.state) { _, newState in
+            if case .loaded(let station) = newState {
+                onAvailabilityLoaded?(station)
+            }
         }
         .task(id: place.id) {
             lastEstimateFix = nil
             directionsModel.clear()
+            if let initialAvailability, initialAvailability.place.id == place.id {
+                evAvailability.preload(initialAvailability)
+            } else if place.isEVCharger {
+                evAvailability.load(for: place)
+            } else {
+                evAvailability.cancel()
+            }
             // Estimates are optional: Go is available without waiting for a preview or permission prompt.
             if let fix = location.fix, abs(fix.timestamp.timeIntervalSinceNow) < 120 {
                 estimate(from: fix)
             }
         }
         .onChange(of: location.fix) { _, fix in
-            if let fix, !showingNavigation { estimate(from: fix) }
+            if let fix, activeNavigation == nil { estimate(from: fix) }
         }
         .onChange(of: directionsModel.mode) {
             if let fix = location.fix, abs(fix.timestamp.timeIntervalSinceNow) < 120 { estimate(from: fix, force: true) }
         }
     }
-    private func beginRename() {
+
+    private func beginRename(currentPlace: Place, canRename: Bool) {
         guard canRename else { return }
         editedName = currentPlace.name
         showingRename = true
@@ -132,6 +168,7 @@ struct PlaceSheet: View {
         }
         return "Go"
     }
+
     private func estimate(from fix: LocationFix, force: Bool = false) {
         if !force, let previous = lastEstimateFix {
             let distance = CLLocation(latitude: fix.latitude, longitude: fix.longitude)
@@ -142,5 +179,6 @@ struct PlaceSheet: View {
         directionsModel.origin = Place(id: "current-location", name: "My location", address: "", latitude: fix.latitude, longitude: fix.longitude)
         directionsModel.calculate(to: place)
     }
+
     private func save() { store.toggle(place); showError = store.errorMessage != nil }
 }

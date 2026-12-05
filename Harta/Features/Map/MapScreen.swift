@@ -10,19 +10,35 @@ struct MapScreen: View {
     @State private var search = SearchModel()
     @State private var recents = RecentPlacesStore()
     @State private var searching = false
+    @State private var isNavigating = false
     @State private var placeDetent: PresentationDetent = .height(320)
     @State private var sheet: MapSheet?
     @State private var pendingPlace: Place?
+    @State private var pendingSheet: MapSheet?
+    @State private var selectedEVStation: EVStationAvailability?
+    @State private var nearbyChargers = NearbyChargersModel()
+    @State private var mapEV = MapEVAvailabilityModel()
+    @AppStorage(MapOverlay.preferenceKey) private var overlays = 0
+    @State private var locationError: LocationError?
     @State private var alertMessage: String?
     @State private var showLocationError = false
     @Environment(\.scenePhase) private var scenePhase
 
+    private var shouldSync: Bool { scenePhase == .active && !isNavigating }
+
     var body: some View {
-        MapCanvas(model: model, directions: directions, userCoordinate: location.fix?.coordinate,
-                  isShowingPlace: sheet == .place, onSelect: selectFromMap,
-                  onPan: model.stopLocationCentering,
-                  onDeselect: dismissMapPanes,
-                  compactPlaceCard: placeDetent == .height(320), savedPlaces: saved.places)
+        ZStack {
+            if !isNavigating {
+                MapCanvas(model: model, directions: directions, userCoordinate: location.fix?.coordinate,
+                          isShowingPlace: sheet == .place, onSelect: selectFromMap,
+                          onPan: model.stopLocationCentering,
+                          onDeselect: dismissMapPanes,
+                          compactPlaceCard: placeDetent == .height(320), savedPlaces: saved.places,
+                          liveEVStations: mapEV.stations, onSelectEVStation: selectEVStationFromMap)
+            } else {
+                Color.clear
+            }
+        }
             .ignoresSafeArea()
             .accessibilityAction(named: "Drop pin here", dropCenterPin)
             .overlay {
@@ -43,22 +59,32 @@ struct MapScreen: View {
                                 location: location, onDirections: selectVoiceDirections)
                         .padding()
                 } else {
-                    HStack(spacing: 10) {
-                        if family.showingFamily, family.joined != nil {
-                            Label(family.family.isReadOnly ? "Shared map · View only" : "Shared map · Can edit", systemImage: "person.2")
-                                .font(.subheadline)
-                                .padding(10)
-                                .background(.regularMaterial, in: .capsule)
+                    VStack(spacing: 8) {
+                        ZStack {
+                            if !family.showingFamily, MapOverlay.chargers.isEnabled(in: overlays) {
+                                checkAvailabilityButton
+                            }
+                            HStack(spacing: 10) {
+                                if family.showingFamily, family.joined != nil {
+                                    Label(family.family.isReadOnly ? "Shared map · View only" : "Shared map · Can edit", systemImage: "person.2")
+                                        .font(.subheadline)
+                                        .padding(10)
+                                        .background(.regularMaterial, in: .capsule)
+                                }
+                                Spacer()
+                                Button("Settings", systemImage: "gearshape", action: openSettings)
+                                    .labelStyle(.iconOnly)
+                                    .font(.title3)
+                                    .foregroundStyle(.primary)
+                                    .frame(width: 52, height: 52)
+                                    .background(.regularMaterial, in: .rect(cornerRadius: 20))
+                                    .shadow(color: .black.opacity(0.08), radius: 12, y: 4)
+                                    .accessibilityIdentifier("map.settings")
+                            }
                         }
-                        Spacer()
-                        Button("Settings", systemImage: "gearshape", action: openSettings)
-                            .labelStyle(.iconOnly)
-                            .font(.title3)
-                            .foregroundStyle(.primary)
-                            .frame(width: 52, height: 52)
-                            .background(.regularMaterial, in: .rect(cornerRadius: 20))
-                            .shadow(color: .black.opacity(0.08), radius: 12, y: 4)
-                            .accessibilityIdentifier("map.settings")
+                        if family.showingFamily, MapOverlay.chargers.isEnabled(in: overlays) {
+                            checkAvailabilityButton
+                        }
                     }
                     .buttonStyle(.plain)
                     .padding()
@@ -86,6 +112,12 @@ struct MapScreen: View {
                     MapErrorBanner(message: error, retry: { Task { await family.refresh() } })
                         .padding(.top, 80)
                         .padding(.horizontal)
+                } else if let error = mapEV.errorMessage {
+                    MapErrorBanner(message: error, retry: {
+                        mapEV.checkArea(latitude: model.latitude, longitude: model.longitude, zoom: model.zoom)
+                    })
+                        .padding(.top, 80)
+                        .padding(.horizontal)
                 }
             }
             .sheet(item: $sheet, onDismiss: finishDismissal) { activeSheet in
@@ -96,12 +128,25 @@ struct MapScreen: View {
                             .presentationDetents([.medium, .large])
                     case .place:
                         if let place = model.selectedPlace {
-                            PlaceSheet(place: place, store: saved, directionsModel: directions, location: location, detent: $placeDetent)
+                            PlaceSheet(place: place, initialAvailability: selectedEVStation,
+                                       onAvailabilityLoaded: { mapEV.record($0) },
+                                       store: saved, directionsModel: directions,
+                                       location: location, detent: $placeDetent, isNavigating: $isNavigating)
                                 .presentationDetents([.height(320), .medium, .large], selection: $placeDetent)
                         }
                     case .layers:
-                        MapLayersSheet()
-                            .presentationDetents([.medium, .large])
+                        MapLayersSheet {
+                            pendingSheet = .liveChargers
+                            sheet = nil
+                        }
+                        .presentationDetents([.medium, .large])
+                    case .liveChargers:
+                        NearbyChargersSheet(
+                            model: nearbyChargers,
+                            onRefresh: loadNearbyChargers,
+                            onSelect: selectEVStation
+                        )
+                        .presentationDetents([.medium, .large])
                     case .settings:
                         SettingsSheet(family: family)
                             .presentationDetents([.medium, .large])
@@ -112,8 +157,8 @@ struct MapScreen: View {
             .task {
                 if model.beginStartupLocation() { location.startTracking(requestPermission: true) }
             }
-            .task(id: scenePhase) {
-                guard scenePhase == .active else { return }
+            .task(id: shouldSync) {
+                guard shouldSync else { return }
                 while !Task.isCancelled {
                     await family.refresh()
                     do { try await Task.sleep(for: .seconds(30)) } catch { return }
@@ -122,17 +167,25 @@ struct MapScreen: View {
             .onReceive(NotificationCenter.default.publisher(for: .CKAccountChanged)) { _ in
                 Task { await family.refresh() }
             }
-            .onChange(of: family.personal.places) {
+            .onChange(of: family.personal.localEditVersion) {
                 Task { await family.refresh() }
             }
-            .onChange(of: family.family.places) {
+            .onChange(of: family.family.localEditVersion) {
                 Task { await family.refresh() }
+            }
+            .onChange(of: isNavigating) { _, navigating in
+                if navigating {
+                    location.stop()
+                } else if scenePhase == .active {
+                    location.startTracking()
+                }
             }
             .onChange(of: location.fix) { _, fix in
                 if let fix {
                     if sheet != .place { model.receiveLocation(fix.coordinate) }
-                    if alertMessage == "Finding your location took too long. Please try again." {
+                    if locationError == .timedOut {
                         showLocationError = false
+                        locationError = nil
                         alertMessage = nil
                     }
                 }
@@ -140,6 +193,7 @@ struct MapScreen: View {
             .onChange(of: location.errorMessage) { _, message in
                 if let message {
                     model.stopLocationCentering()
+                    locationError = location.error
                     alertMessage = message
                     showLocationError = true
                     location.errorMessage = nil
@@ -148,18 +202,47 @@ struct MapScreen: View {
             .onChange(of: scenePhase) { _, phase in
                 // Permission prompts temporarily make the scene inactive. Keep the request alive.
                 if phase == .background { location.stop(); search.cancel() }
-                if phase == .active { location.startTracking() }
+                if phase == .active && !isNavigating { location.startTracking() }
+            }
+            .onChange(of: overlays) { _, newValue in
+                if !MapOverlay.chargers.isEnabled(in: newValue) {
+                    mapEV.clear()
+                }
+            }
+            .onChange(of: nearbyChargers.state) { _, newState in
+                if case .loaded(let stations) = newState, !stations.isEmpty {
+                    overlays |= MapOverlay.chargers.rawValue
+                    mapEV.recordAll(stations)
+                }
             }
             .alert("Location", isPresented: $showLocationError) {
-                Button("OK", role: .cancel) { alertMessage = nil }
+                Button("OK", role: .cancel) {
+                    locationError = nil
+                    alertMessage = nil
+                }
             } message: {
                 Text(alertMessage ?? "")
             }
     }
 
+    @ViewBuilder
+    private var checkAvailabilityButton: some View {
+        CheckEVAvailabilityButton(
+            isChecking: mapEV.isChecking,
+            hasResults: !mapEV.stations.isEmpty
+        ) {
+            mapEV.checkArea(latitude: model.latitude, longitude: model.longitude, zoom: model.zoom)
+        }
+    }
+
     private func locateUser() {
-        model.requestLocationCentering()
-        location.locate()
+        if let fix = location.fix, abs(fix.timestamp.timeIntervalSinceNow) < 120 {
+            model.locate(fix.coordinate)
+            location.startTracking()
+        } else {
+            model.requestLocationCentering()
+            location.locate()
+        }
     }
 
     private func openSearch() {
@@ -180,31 +263,71 @@ struct MapScreen: View {
 
     private func selectFromMap(_ place: Place) {
         searching = false
-        placeDetent = .height(320)
+        selectedEVStation = nil
+        placeDetent = place.isEVCharger ? .medium : .height(320)
         directions.clear()
         model.focus(on: place)
         sheet = .place
     }
 
     private func selectFromSheet(_ place: Place) {
+        selectedEVStation = nil
+        pendingSheet = nil
         pendingPlace = place
         sheet = nil
+    }
+
+    private func selectEVStation(_ station: EVStationAvailability) {
+        selectedEVStation = station
+        pendingSheet = nil
+        pendingPlace = station.place
+        sheet = nil
+    }
+
+    private func selectEVStationFromMap(_ station: EVStationAvailability) {
+        searching = false
+        selectedEVStation = station
+        placeDetent = .medium
+        directions.clear()
+        model.focus(on: station.place)
+        sheet = .place
+    }
+
+    private func loadNearbyChargers() {
+        if let fix = location.fix, abs(fix.timestamp.timeIntervalSinceNow) < 120 {
+            nearbyChargers.load(latitude: fix.latitude, longitude: fix.longitude, isFallbackLocation: false)
+        } else {
+            nearbyChargers.load(latitude: model.latitude, longitude: model.longitude, isFallbackLocation: true)
+        }
     }
 
     private func dismissMapPanes() {
         searching = false
         pendingPlace = nil
+        pendingSheet = nil
+        selectedEVStation = nil
         model.selectedPlace = nil
         directions.clear()
         sheet = nil
     }
 
     private func finishDismissal() {
+        isNavigating = false
         directions.clear()
-        guard let place = pendingPlace else { return }
-        pendingPlace = nil
-        placeDetent = .height(320)
-        model.focus(on: place)
-        sheet = .place
+        if let place = pendingPlace {
+            pendingPlace = nil
+            pendingSheet = nil
+            placeDetent = place.isEVCharger ? .medium : .height(320)
+            model.focus(on: place)
+            sheet = .place
+            return
+        }
+        if let nextSheet = pendingSheet {
+            pendingSheet = nil
+            if nextSheet == .liveChargers {
+                loadNearbyChargers()
+            }
+            sheet = nextSheet
+        }
     }
 }

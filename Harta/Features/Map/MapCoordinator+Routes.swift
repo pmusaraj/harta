@@ -6,21 +6,30 @@ extension MapCoordinator {
         routeDirections = directions
         guard let style = map.style else { return }
         let route = directions.route
-        if routeID != route?.id || stepID != directions.selectedStep?.id {
-            for id in ["route-highlight", "route-line"] {
-                if let layer = style.layer(withIdentifier: id) { style.removeLayer(layer) }
-                if let source = style.source(withIdentifier: id) { style.removeSource(source) }
-            }
+        let routeChanged = routeID != route?.id
+        let stepChanged = routeChanged || stepID != directions.selectedStep?.id
+
+        if stepChanged {
+            if let layer = style.layer(withIdentifier: "route-highlight") { style.removeLayer(layer) }
+            if let source = style.source(withIdentifier: "route-highlight") { style.removeSource(source) }
+        }
+
+        if routeChanged {
+            if let layer = style.layer(withIdentifier: "route-line") { style.removeLayer(layer) }
+            if let source = style.source(withIdentifier: "route-line") { style.removeSource(source) }
             if let route {
                 addLine(route.points, id: "route-line", color: .systemTeal, width: 6, style: style)
-                if let step = directions.selectedStep {
-                    addLine(Array(route.points[step.start...step.end]), id: "route-highlight",
-                            color: .systemOrange, width: 9, style: style)
-                }
             }
-            routeID = route?.id
-            stepID = directions.selectedStep?.id
         }
+
+        if stepChanged, let route, let step = directions.selectedStep {
+            addLine(Array(route.points[step.start...step.end]), id: "route-highlight",
+                    color: .systemOrange, width: 9, style: style)
+        }
+
+        routeID = route?.id
+        stepID = directions.selectedStep?.id
+
         guard fitsRouteCamera, let route, lastRouteCameraRequest != directions.cameraRequest else { return }
         lastRouteCameraRequest = directions.cameraRequest
         let points: [MapRoute.Point]
@@ -34,7 +43,8 @@ extension MapCoordinator {
         } else {
             let line = MLNPolyline(coordinates: &coordinates, count: UInt(coordinates.count))
             map.setVisibleCoordinateBounds(line.overlayBounds,
-                edgePadding: UIEdgeInsets(top: 80, left: 35, bottom: 40, right: 35), animated: animated)
+                edgePadding: UIEdgeInsets(top: 80, left: 35, bottom: 40, right: 35),
+                animated: animated, completionHandler: nil)
         }
     }
     private func addLine(_ points: [MapRoute.Point], id: String, color: UIColor, width: Double, style: MLNStyle) {

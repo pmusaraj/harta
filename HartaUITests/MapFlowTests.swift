@@ -127,12 +127,24 @@ final class MapFlowTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         XCTAssertTrue(app.buttons["map.layers"].waitForExistence(timeout: 15))
+        let needsReset = (app.buttons["map.layers"].value as? String) != "0 enabled"
         app.buttons["map.layers"].tap()
-        let clear = app.buttons["Turn off all layers"]
-        if clear.isEnabled { clear.tap() }
+        if needsReset {
+            let clear = app.buttons["Turn off all layers"]
+            scrollTo(clear, in: app)
+            if clear.exists && clear.isEnabled { clear.tap() }
+            for _ in 0..<4 {
+                if app.switches["layers.chargers"].isHittable { break }
+                if app.collectionViews.firstMatch.exists {
+                    app.collectionViews.firstMatch.swipeDown()
+                } else {
+                    app.swipeDown()
+                }
+            }
+        }
         for key in ["chargers", "toilets", "parking", "cycling", "transit", "essentials"] {
             let toggle = app.switches["layers.\(key)"]
-            if !toggle.isHittable { app.swipeUp() }
+            scrollTo(toggle, in: app)
             XCTAssertTrue(toggle.waitForExistence(timeout: 5))
             toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
             XCTAssertEqual(toggle.value as? String, "1")
@@ -148,16 +160,22 @@ final class MapFlowTests: XCTestCase {
         XCTAssertTrue(app.buttons["map.layers"].waitForExistence(timeout: 15))
         XCTAssertEqual(app.buttons["map.layers"].value as? String, "6 enabled")
         app.buttons["map.settings"].tap()
-        app.buttons["settings.style.quiet"].tap()
+        let quiet = app.buttons["settings.style.quiet"]
+        scrollTo(quiet, in: app)
+        quiet.tap()
         app.buttons["Done"].tap()
         XCTAssertEqual(app.buttons["map.layers"].value as? String, "6 enabled")
         XCTAssertFalse(app.staticTexts["The map couldn’t load. Check your connection and try again."].exists)
         app.buttons["map.layers"].tap()
-        app.buttons["Turn off all layers"].tap()
+        let clear = app.buttons["Turn off all layers"]
+        scrollTo(clear, in: app)
+        clear.tap()
         app.buttons["Done"].tap()
         XCTAssertEqual(app.buttons["map.layers"].value as? String, "0 enabled")
         app.buttons["map.settings"].tap()
-        app.buttons["settings.style.everyday"].tap()
+        let everyday = app.buttons["settings.style.everyday"]
+        scrollTo(everyday, in: app)
+        everyday.tap()
         app.buttons["Done"].tap()
     }
 
@@ -196,7 +214,9 @@ final class MapFlowTests: XCTestCase {
             device.appearance = appearance
             for style in ["quiet", "walking", "explore", "everyday"] {
                 app.buttons["map.settings"].tap()
-                app.buttons["settings.style.\(style)"].tap()
+                let row = app.buttons["settings.style.\(style)"]
+                scrollTo(row, in: app)
+                row.tap()
                 app.buttons["Done"].tap()
                 XCTAssertTrue(app.buttons["map.settings"].waitForExistence(timeout: 5))
                 XCTAssertFalse(app.staticTexts["The map couldn’t load. Check your connection and try again."].exists)
@@ -217,24 +237,33 @@ final class MapFlowTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
         for style in ["quiet", "walking", "explore", "everyday"] {
             let row = app.buttons["settings.style.\(style)"]
+            scrollTo(row, in: app)
             XCTAssertTrue(row.waitForExistence(timeout: 5))
             row.tap()
             XCTAssertEqual(row.value as? String, "Selected")
             app.buttons["Done"].tap()
             XCTAssertTrue(app.buttons["map.settings"].waitForExistence(timeout: 5))
             app.buttons["map.settings"].tap()
-            XCTAssertEqual(app.buttons["settings.style.\(style)"].value as? String, "Selected")
+            let reopenedRow = app.buttons["settings.style.\(style)"]
+            scrollTo(reopenedRow, in: app)
+            XCTAssertEqual(reopenedRow.value as? String, "Selected")
         }
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = "Settings with Everyday selected"
         screenshot.lifetime = .keepAlways
         add(screenshot)
-        app.buttons["settings.style.explore"].tap()
+        let explore = app.buttons["settings.style.explore"]
+        scrollTo(explore, in: app)
+        explore.tap()
         app.terminate()
         app.launch()
         app.buttons["map.settings"].tap()
-        XCTAssertEqual(app.buttons["settings.style.explore"].value as? String, "Selected")
-        app.buttons["settings.style.everyday"].tap()
+        let reopenedExplore = app.buttons["settings.style.explore"]
+        scrollTo(reopenedExplore, in: app)
+        XCTAssertEqual(reopenedExplore.value as? String, "Selected")
+        let everyday = app.buttons["settings.style.everyday"]
+        scrollTo(everyday, in: app)
+        everyday.tap()
         let credits = app.descendants(matching: .any).matching(identifier: "OpenFreeMap").firstMatch
         for _ in 0..<5 {
             if credits.isHittable { break }
@@ -242,6 +271,21 @@ final class MapFlowTests: XCTestCase {
         }
         XCTAssertTrue(credits.isHittable)
         app.buttons["Done"].tap()
+    }
+
+    private func scrollTo(_ element: XCUIElement, in app: XCUIApplication, maxDrags: Int = 6) {
+        let bottomLimit = app.frame.maxY - 60
+        for _ in 0..<maxDrags {
+            if element.exists && element.isHittable && element.frame.minY > 100 && element.frame.maxY < bottomLimit {
+                return
+            }
+            let container = app.collectionViews.firstMatch.exists
+                ? app.collectionViews.firstMatch
+                : (app.tables.firstMatch.exists ? app.tables.firstMatch : app)
+            let start = container.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
+            let end = container.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.1)
+        }
     }
 
     // Explicitly opt in: this smoke test calls the public prototype routing service.

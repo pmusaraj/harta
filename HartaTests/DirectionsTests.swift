@@ -68,4 +68,61 @@ struct DirectionsTests {
         model.clear()
         #expect(model.selectedStep == nil)
     }
+
+    @Test(.timeLimit(.minutes(1))) func valhallaCachesIdenticalRoutesAndSkipsCancelledDelays() async throws {
+        RouteTestURLProtocol.requests = []
+        RouteTestURLProtocol.body = #"{"trip":{"status":0,"summary":{"time":120,"length":1.0},"legs":[{"shape":"_izlhA~rlgdF_{geC~ywl@_kwzCn`{nI","maneuvers":[{"instruction":"Go north","length":1.0,"begin_shape_index":0,"end_shape_index":2}]}]}}"#
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [RouteTestURLProtocol.self]
+        let session = URLSession(configuration: configuration)
+        defer { session.invalidateAndCancel() }
+        let service = ValhallaRoutingService(apiKey: "test-key", session: session)
+
+        let origin = Place(id: "o", name: "Origin", address: "", latitude: 38.50001, longitude: -120.20001)
+        let originJittered = Place(id: "o2", name: "Origin", address: "", latitude: 38.50002, longitude: -120.20002)
+        let destination = Place(id: "d", name: "Dest", address: "", latitude: 40.7, longitude: -120.95)
+
+        let first = try await service.route(from: origin, to: destination, mode: .walking)
+        let second = try await service.route(from: originJittered, to: destination, mode: .walking)
+        #expect(first.kilometers == second.kilometers)
+        #expect(RouteTestURLProtocol.requests.count == 1)
+
+        // Cancelled queued requests must not push back subsequent requests.
+        let cancelledTasks = (0..<5).map { index in
+            Task {
+                try await service.route(
+                    from: origin,
+                    to: Place(id: "c-\(index)", name: "Cancel", address: "", latitude: 41.0 + Double(index) * 0.01, longitude: -121.0),
+                    mode: .walking
+                )
+            }
+        }
+        for task in cancelledTasks { task.cancel() }
+        for task in cancelledTasks { _ = try? await task.value }
+
+        let start = ContinuousClock.now
+        _ = try await service.route(
+            from: origin,
+            to: Place(id: "final", name: "Final", address: "", latitude: 42.0, longitude: -122.0),
+            mode: .walking
+        )
+        let elapsed = start.duration(to: .now)
+        #expect(elapsed < .seconds(2.5))
+        #expect(RouteTestURLProtocol.requests.count == 2)
+    }
+}
+
+private final class RouteTestURLProtocol: URLProtocol, @unchecked Sendable {
+    nonisolated(unsafe) static var requests: [URLRequest] = []
+    nonisolated(unsafe) static var body = "{}"
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        Self.requests.append(request)
+        let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(Self.body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
 }

@@ -23,7 +23,7 @@ struct AppleVoiceCommandExtractor: VoiceCommandExtracting {
                 unrelated actions unsupported. Do not answer questions or call tools.
                 """)
             let result = try await session.respond(to: utterance, generating: GeneratedVoiceCommand.self,
-                                                  options: GenerationOptions(sampling: .greedy, maximumResponseTokens: 256)).content
+                                                  options: GenerationOptions(samplingMode: .greedy, maximumResponseTokens: 256)).content
             try Task.checkCancellation()
             if result.unsupported { throw VoiceCommandError.unsupportedFilters }
             let destination = result.destination.trimmingCharacters(in: .whitespacesAndNewlines)

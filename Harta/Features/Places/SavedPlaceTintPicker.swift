@@ -6,17 +6,22 @@ struct SavedPlaceTintPicker: View {
     @ScaledMetric(relativeTo: .caption) private var swatchWidth = 52
 
     var body: some View {
+        let savedPlace = store.place(withID: place.id)
+        let currentPlace = savedPlace ?? place
+        let currentTint = savedPlace?.tint ?? .teal
+        let currentIcon = savedPlace?.icon ?? place.icon
+
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
-                Image(systemName: (store.icon(for: place) ?? place.icon).symbol)
+                Image(systemName: currentIcon.symbol)
                     .font(.title)
-                    .foregroundStyle(store.tint(for: place).color)
+                    .foregroundStyle(currentTint.color)
                     .frame(width: 56, height: 56)
-                    .background(store.tint(for: place).color.opacity(0.12), in: .circle)
+                    .background(currentTint.color.opacity(0.12), in: .circle)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(place.name).font(.headline)
-                    Text("Symbol tint · \(store.tint(for: place).title)")
+                    Text(currentPlace.name).font(.headline)
+                    Text("Symbol tint · \(currentTint.title)")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -29,10 +34,10 @@ struct SavedPlaceTintPicker: View {
                                 .fill(tint.color)
                                 .frame(width: 36, height: 36)
                                 .overlay {
-                                    if store.tint(for: place) == tint {
+                                    if currentTint == tint {
                                         Image(systemName: "checkmark")
                                             .font(.body.bold())
-                                            .foregroundStyle(Color(uiColor: .systemBackground))
+                                            .foregroundStyle(SavedPlaceTint.badgeForeground)
                                     }
                                 }
                                 .frame(height: 44)
@@ -43,7 +48,7 @@ struct SavedPlaceTintPicker: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(tint.title)
-                    .accessibilityValue(store.tint(for: place) == tint ? "Selected" : "Not selected")
+                    .accessibilityValue(currentTint == tint ? "Selected" : "Not selected")
                     .accessibilityIdentifier("saved.tint.option.\(tint.rawValue)")
                 }
             }

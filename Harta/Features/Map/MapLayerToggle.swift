@@ -3,18 +3,10 @@ import SwiftUI
 struct MapLayerToggle: View {
     let overlay: MapOverlay
     @AppStorage(MapOverlay.preferenceKey) private var selection = 0
-
-    private var enabled: Binding<Bool> {
-        Binding {
-            overlay.isEnabled(in: selection)
-        } set: { enabled in
-            if enabled { selection |= overlay.rawValue }
-            else { selection &= ~overlay.rawValue }
-        }
-    }
+    @State private var isOn = false
 
     var body: some View {
-        Toggle(isOn: enabled) {
+        Toggle(isOn: $isOn) {
             Label {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(overlay.title)
@@ -27,5 +19,16 @@ struct MapLayerToggle: View {
             }
         }
         .accessibilityIdentifier("layers.\(overlay.key)")
+        .onAppear {
+            isOn = overlay.isEnabled(in: selection)
+        }
+        .onChange(of: isOn) { _, enabled in
+            let updated = enabled ? (selection | overlay.rawValue) : (selection & ~overlay.rawValue)
+            if selection != updated { selection = updated }
+        }
+        .onChange(of: selection) { _, newSelection in
+            let updated = overlay.isEnabled(in: newSelection)
+            if isOn != updated { isOn = updated }
+        }
     }
 }

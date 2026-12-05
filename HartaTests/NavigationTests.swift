@@ -44,6 +44,19 @@ struct NavigationTests {
         #expect(!NavigationLocationProvider.isUsable(location(accuracy: -1, age: 1), now: now))
     }
 
+    @Test func ignoresTransientLocationUnknownError() {
+        let manager = TestLocationManager()
+        let provider = NavigationLocationProvider(mode: .walking, manager: manager)
+        var errors: [String] = []
+        provider.onError = { errors.append($0) }
+        provider.startUpdating()
+        provider.locationManager(manager, didFailWithError: CLError(.locationUnknown))
+        #expect(errors.isEmpty)
+        provider.locationManager(manager, didFailWithError: CLError(.denied))
+        #expect(errors.count == 1)
+        provider.stopUpdating()
+    }
+
     @Test func navigationFixtureHasVisualAndSpokenGuidance() throws {
         let route = try fixture()
         #expect(route.steps.contains { !$0.spokenInstructions.isEmpty })

@@ -38,6 +38,7 @@ targets:
       properties:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         StadiaMapsAPIKey: $(STADIA_MAPS_API_KEY)
+        TomTomAPIKey: $(TOMTOM_API_KEY)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UIBackgroundModes: [location, audio]
         CKSharingSupported: true

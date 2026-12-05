@@ -7,7 +7,12 @@ final class LocationService: NSObject, @preconcurrency CLLocationManagerDelegate
     private let locationTimeout: Duration
     private(set) var isLocating = false
     private(set) var fix: LocationFix?
-    var errorMessage: String?
+    private(set) var error: LocationError?
+    var errorMessage: String? {
+        didSet {
+            if errorMessage == nil { error = nil }
+        }
+    }
     private var tracksContinuously = false
     private var running = false
     private var lastTimestamp: Date?
@@ -44,12 +49,13 @@ final class LocationService: NSObject, @preconcurrency CLLocationManagerDelegate
         reportsTimeout = reportTimeout
         isLocating = true
         running = true
+        error = nil
         errorMessage = nil
         switch manager.authorizationStatus {
         case .notDetermined: manager.requestWhenInUseAuthorization()
         case .authorizedAlways, .authorizedWhenInUse: requestLocation()
-        case .denied, .restricted: deny()
-        @unknown default: deny()
+        case .denied, .restricted: deny(reportError: reportTimeout)
+        @unknown default: deny(reportError: reportTimeout)
         }
     }
 
@@ -66,7 +72,7 @@ final class LocationService: NSObject, @preconcurrency CLLocationManagerDelegate
         guard running else { return }
         switch manager.authorizationStatus {
         case .authorizedAlways, .authorizedWhenInUse: requestLocation()
-        case .denied, .restricted: deny()
+        case .denied, .restricted: deny(reportError: reportsTimeout)
         default: break
         }
     }
@@ -77,6 +83,7 @@ final class LocationService: NSObject, @preconcurrency CLLocationManagerDelegate
               lastTimestamp.map({ location.timestamp > $0 }) ?? true else { return }
         lastTimestamp = location.timestamp
         fix = LocationFix(timestamp: location.timestamp, latitude: location.coordinate.latitude, longitude: location.coordinate.longitude)
+        error = nil
         errorMessage = nil
         isLocating = false
         reportsTimeout = false
@@ -85,7 +92,7 @@ final class LocationService: NSObject, @preconcurrency CLLocationManagerDelegate
         if !tracksContinuously { stop() }
     }
 
-    static func isUsable(_ location: CLLocation, now: Date = Date()) -> Bool {
+    static func isUsable(_ location: CLLocation, now: Date = .now) -> Bool {
         CLLocationCoordinate2DIsValid(location.coordinate)
             && location.horizontalAccuracy >= 0
             && location.timestamp.timeIntervalSince(now) <= 1
@@ -97,7 +104,7 @@ final class LocationService: NSObject, @preconcurrency CLLocationManagerDelegate
         // A temporary loss of GPS should not end foreground tracking.
         if (error as? CLError)?.code == .locationUnknown { return }
         stop()
-        errorMessage = "Your location couldn’t be found. Please try again."
+        setError(.failed)
     }
 
     private func requestLocation() {
@@ -111,12 +118,17 @@ final class LocationService: NSObject, @preconcurrency CLLocationManagerDelegate
             let shouldReport = self.reportsTimeout
             if self.tracksContinuously { self.isLocating = false; self.reportsTimeout = false } else { self.stop() }
             // Startup/background tracking is best-effort; only interrupt a user who asked to locate.
-            if shouldReport { self.errorMessage = "Finding your location took too long. Please try again." }
+            if shouldReport { self.setError(.timedOut) }
         }
     }
 
-    private func deny() {
+    private func deny(reportError: Bool) {
         stop()
-        errorMessage = "Location access is off. You can enable it for Harta in Settings, or keep browsing without it."
+        if reportError { setError(.denied) }
+    }
+
+    private func setError(_ newError: LocationError) {
+        error = newError
+        errorMessage = newError.message
     }
 }
