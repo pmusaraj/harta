@@ -5,14 +5,22 @@ struct MapSearchBar: View {
 
     var body: some View {
         Button(action: action) {
-            Label("Search places", systemImage: "magnifyingglass")
-                .labelStyle(.iconOnly)
-                .font(.body)
-                .foregroundStyle(.primary)
-                .frame(width: 48, height: 48)
+            Label {
+                Text("Search places")
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            } icon: {
+                Image(systemName: "magnifyingglass")
+                    .bold()
+                    .foregroundStyle(HartaColors.accent)
+            }
+            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+            .padding(.horizontal, 16)
+            .contentShape(.capsule)
         }
         .buttonStyle(.plain)
-        .background(.regularMaterial, in: .circle)
+        .glassEffect(.regular.interactive(), in: .capsule)
+        .accessibilityLabel("Search places")
         .accessibilityIdentifier("map.search")
     }
 }

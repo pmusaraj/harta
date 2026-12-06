@@ -22,6 +22,7 @@ enum HartaColors {
 
     static let accentUI = dynamic(light: 0x0E6B6E, dark: 0x4DC4C6)
     static let accent = Color(uiColor: accentUI)
+    static let accentBadgeForeground = Color(uiColor: .systemBackground)
 
     static let primaryButtonUI = dynamic(light: 0x0E6B6E, dark: 0x0F767A)
     static let primaryButton = Color(uiColor: primaryButtonUI)

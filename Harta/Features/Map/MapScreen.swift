@@ -61,35 +61,38 @@ struct MapScreen: View {
                                 location: location, onDirections: selectVoiceDirections)
                         .padding()
                 } else {
-                    VStack(spacing: 8) {
-                        ZStack {
-                            if !family.showingFamily, MapOverlay.chargers.isEnabled(in: overlays) {
+                    GlassEffectContainer(spacing: 10) {
+                        VStack(spacing: 8) {
+                            ZStack {
+                                if !family.showingFamily, MapOverlay.chargers.isEnabled(in: overlays) {
+                                    checkAvailabilityButton
+                                }
+                                HStack(spacing: 10) {
+                                    if family.showingFamily, family.joined != nil {
+                                        Label(family.family.isReadOnly ? "Shared map · View only" : "Shared map · Can edit", systemImage: "person.2")
+                                            .font(.subheadline)
+                                            .padding(.horizontal, 12)
+                                            .padding(.vertical, 10)
+                                            .glassEffect(.regular, in: .capsule)
+                                    }
+                                    Spacer()
+                                    Button("Settings", systemImage: "gearshape", action: openSettings)
+                                        .labelStyle(.iconOnly)
+                                        .font(.body)
+                                        .foregroundStyle(.primary)
+                                        .frame(width: 44, height: 44)
+                                        .contentShape(.circle)
+                                        .glassEffect(.regular.interactive(), in: .circle)
+                                        .accessibilityIdentifier("map.settings")
+                                }
+                            }
+                            if family.showingFamily, MapOverlay.chargers.isEnabled(in: overlays) {
                                 checkAvailabilityButton
                             }
-                            HStack(spacing: 10) {
-                                if family.showingFamily, family.joined != nil {
-                                    Label(family.family.isReadOnly ? "Shared map · View only" : "Shared map · Can edit", systemImage: "person.2")
-                                        .font(.subheadline)
-                                        .padding(10)
-                                        .background(.regularMaterial, in: .capsule)
-                                }
-                                Spacer()
-                                Button("Settings", systemImage: "gearshape", action: openSettings)
-                                    .labelStyle(.iconOnly)
-                                    .font(.title3)
-                                    .foregroundStyle(.primary)
-                                    .frame(width: 52, height: 52)
-                                    .background(.regularMaterial, in: .rect(cornerRadius: 20))
-                                    .shadow(color: .black.opacity(0.08), radius: 12, y: 4)
-                                    .accessibilityIdentifier("map.settings")
-                            }
                         }
-                        if family.showingFamily, MapOverlay.chargers.isEnabled(in: overlays) {
-                            checkAvailabilityButton
-                        }
+                        .buttonStyle(.plain)
+                        .padding()
                     }
-                    .buttonStyle(.plain)
-                    .padding()
                 }
             }
             .overlay(alignment: .leading) {

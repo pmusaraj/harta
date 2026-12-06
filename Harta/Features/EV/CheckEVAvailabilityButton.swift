@@ -23,10 +23,10 @@ struct CheckEVAvailabilityButton: View {
             .foregroundStyle(.primary)
             .padding(.horizontal, 14)
             .frame(minHeight: 44)
-            .background(.regularMaterial, in: .capsule)
+            .contentShape(.capsule)
         }
         .buttonStyle(.plain)
-        .shadow(color: .black.opacity(0.08), radius: 10, y: 3)
+        .glassEffect(.regular.interactive(), in: .capsule)
         .disabled(isChecking)
         .accessibilityIdentifier("map.checkEVAvailability")
     }

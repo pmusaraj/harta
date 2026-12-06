@@ -4,6 +4,8 @@ To test navigation, allow Precise Location, select a destination, and tap Go. Ba
 
 Voice search requests microphone access and processes speech on device. It is optional; typed search remains available.
 
+Live EV charger availability queries TomTom on demand when a tester selects an EV charging station or taps Check availability / Find live chargers nearby while the EV chargers layer is enabled. No account or sign-in is required.
+
 To test shared-map editing, use two devices with different active iCloud accounts and this TestFlight build. On device A, save a place, open Settings → Shared map → Share my saved places, and invite device B's iCloud user with editing permission. Open the invitation on device B. Both the owner and invited editor can edit names/icons/colours and add/remove places. Changes sync in both directions. Owners can also invite view-only participants; those participants cannot edit. Keep both apps open or use Sync now. A participant can switch back to personal places without losing them. Sharing does not transmit live location or recent searches.
 
 To rename a saved place, open its details, touch and hold the name, enter a new name, and tap Save.

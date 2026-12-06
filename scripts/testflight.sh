@@ -59,7 +59,7 @@ xcodebuild -project Harta.xcodeproj -scheme Harta -configuration Release \
   "${AUTH[@]}" "CURRENT_PROJECT_VERSION=$BUILD_NUMBER" archive \
   2>&1 | tee "$OUTPUT/archive.log"
 
-# Verify the actual archived app so a missing local secret cannot reach testers.
+# Verify the actual archived app so a missing local secret or simulator-only scene cannot reach testers.
 python3 - "$ARCHIVE/Products/Applications/Harta.app/Info.plist" <<'PYVERIFY'
 import plistlib
 import sys
@@ -68,9 +68,17 @@ with open(sys.argv[1], "rb") as source:
 key = info.get("StadiaMapsAPIKey", "").strip()
 if not key or key.startswith("$(") or key == "your-stadia-api-key":
     sys.exit("Archive rejected: configure the Stadia key in Configuration/Local.xcconfig and rebuild.")
+tomtom = info.get("TomTomAPIKey", "").strip()
+has_tomtom = bool(tomtom and not tomtom.startswith("$(") and tomtom != "your-tomtom-api-key")
 if not info.get("CKSharingSupported"):
     sys.exit("Archive rejected: CloudKit sharing support is missing.")
-print("Archive verified: Stadia key present and CloudKit sharing enabled. Key value hidden.")
+scenes = info.get("UIApplicationSceneManifest", {}).get("UISceneConfigurations", {})
+if "CPTemplateApplicationSceneSessionRoleApplication" in scenes:
+    sys.exit("Archive rejected: CarPlay scene role must remain Simulator-only until entitled.")
+print(
+    f"Archive verified: Stadia key present, TomTom key {'present' if has_tomtom else 'not configured'}, "
+    "CloudKit sharing enabled, and no unentitled CarPlay scene role. Key values hidden."
+)
 PYVERIFY
 
 if [[ "$ACTION" == archive ]]; then
