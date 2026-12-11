@@ -231,7 +231,6 @@
 		4EF0BA00B91C75239ED4F698 /* SavedPlaceTint.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedPlaceTint.swift; sourceTree = "<group>"; };
 		4FCCA4952664610085B6284E /* NavigationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationTests.swift; sourceTree = "<group>"; };
 		50B9CBF1A949669F54C3F250 /* CarPlayMapViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarPlayMapViewController.swift; sourceTree = "<group>"; };
-		5152D79088BE3E128D005497 /* HartaCarPlaySimulator.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = HartaCarPlaySimulator.entitlements; sourceTree = "<group>"; };
 		51D9EA46F3F3C9130B1CBD9D /* LocationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationService.swift; sourceTree = "<group>"; };
 		5473718316509FD8C4B334F7 /* VoiceCommandTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceCommandTests.swift; sourceTree = "<group>"; };
 		56528F7B5DE3B67E7C3058D7 /* MapCoordinator+Routes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MapCoordinator+Routes.swift"; sourceTree = "<group>"; };
@@ -648,7 +647,6 @@
 				F4354F6818F42E4B5EDEF577 /* Assets.xcassets */,
 				EC0A142D22C3C1DB77C08D12 /* Ferrostar-LICENSE.txt */,
 				B90BB5839EE1D4C11C91A35A /* Harta.entitlements */,
-				5152D79088BE3E128D005497 /* HartaCarPlaySimulator.entitlements */,
 				D93C435E790DB68F874FB6E1 /* Info.plist */,
 				D64C855D783D0F0465420994 /* MapLibre-LICENSE.txt */,
 				FE88E990ED20C759E002D3BC /* PrivacyInfo.xcprivacy */,
@@ -1059,10 +1057,8 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Harta/Resources/Harta.entitlements;
-				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Harta/Resources/HartaCarPlaySimulator.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				INFOPLIST_FILE = Harta/Resources/Info.plist;
-				"INFOPLIST_FILE[sdk=iphonesimulator*]" = Configuration/InfoCarPlaySimulator.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Harta;
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Show your position and provide turn-by-turn guidance while you navigate.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Use your microphone for on-device voice search and directions. Audio is not saved or uploaded.";
@@ -1117,10 +1113,8 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Harta/Resources/Harta.entitlements;
-				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Harta/Resources/HartaCarPlaySimulator.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				INFOPLIST_FILE = Harta/Resources/Info.plist;
-				"INFOPLIST_FILE[sdk=iphonesimulator*]" = Configuration/InfoCarPlaySimulator.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Harta;
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Show your position and provide turn-by-turn guidance while you navigate.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Use your microphone for on-device voice search and directions. Audio is not saved or uploaded.";

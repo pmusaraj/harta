@@ -8,6 +8,7 @@ final class MapModel {
     private(set) var latitude = 45.5019
     private(set) var longitude = -73.5674
     private(set) var zoom = 12.0
+    private(set) var direction: CLLocationDirection = 0
     private var requestedStartupLocation = false
     private var centersOnNextLocation = true
 
@@ -37,14 +38,23 @@ final class MapModel {
         latitude = place.latitude
         longitude = place.longitude
         zoom = 16
+        direction = 0
         cameraRequest = UUID()
     }
 
-    func locate(_ coordinate: CLLocationCoordinate2D) {
+    func locate(_ coordinate: CLLocationCoordinate2D, direction: CLLocationDirection? = nil) {
         latitude = coordinate.latitude
         longitude = coordinate.longitude
         zoom = max(zoom, 15)
+        if let direction, direction.isFinite {
+            self.direction = Self.normalizedDirection(direction)
+        }
         cameraRequest = UUID()
+    }
+
+    nonisolated static func normalizedDirection(_ degrees: CLLocationDirection) -> CLLocationDirection {
+        let normalized = ((degrees.truncatingRemainder(dividingBy: 360)) + 360).truncatingRemainder(dividingBy: 360)
+        return normalized == 360 ? 0 : normalized
     }
 
     func viewportChanged(center: CLLocationCoordinate2D, zoom: Double) {

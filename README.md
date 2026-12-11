@@ -36,7 +36,7 @@ Online services receive the information needed to respond: Stadia Maps receives 
 
 ## Current limitations
 
-Offline maps and routing, live traffic, and Live Activities are not available. CarPlay support runs in the Xcode CarPlay Simulator and is pending Apple’s `com.apple.developer.carplay-maps` entitlement for physical vehicles. Navigation does not resume automatically after the app is terminated. Map coverage varies by region; non-EV place layers do not provide live availability, opening hours, or transit departures, and live EV availability requires a TomTom API key.
+Offline maps and routing, live traffic, and Live Activities are not available. Navigation does not resume automatically after the app is terminated. Map coverage varies by region; non-EV place layers do not provide live availability, opening hours, or transit departures, and live EV availability requires a TomTom API key.
 
 Harta is still being tested for navigation accuracy, background guidance, and battery use.
 

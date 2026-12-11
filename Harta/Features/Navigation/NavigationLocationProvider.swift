@@ -19,7 +19,7 @@ final class NavigationLocationProvider: NSObject, @preconcurrency LocationProvid
         super.init()
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyBestForNavigation
-        manager.distanceFilter = 3
+        manager.distanceFilter = kCLDistanceFilterNone
         manager.activityType = mode == .driving ? .automotiveNavigation : .fitness
         manager.pausesLocationUpdatesAutomatically = false
         manager.showsBackgroundLocationIndicator = true
@@ -35,6 +35,10 @@ final class NavigationLocationProvider: NSObject, @preconcurrency LocationProvid
             }
             manager.allowsBackgroundLocationUpdates = true
             manager.startUpdatingLocation()
+            if let cached = manager.location,
+               Self.isUsable(cached) || (lastLocation == nil && Self.isUsableForInitialFix(cached)) {
+                deliver(cached)
+            }
         default:
             onError?("Enable location access for Harta in Settings to start navigation.")
             stopUpdating()
@@ -49,16 +53,31 @@ final class NavigationLocationProvider: NSObject, @preconcurrency LocationProvid
         if running { startUpdating() }
     }
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        guard running, let location = locations.last,
-              Self.isUsable(location) else { return }
+        guard running else { return }
+        let selected = locations.filter { Self.isUsable($0) }.max { $0.timestamp < $1.timestamp }
+            ?? (lastLocation == nil
+                ? locations.filter { Self.isUsableForInitialFix($0) }.max { $0.timestamp < $1.timestamp }
+                : nil)
+        guard let location = selected else { return }
+        deliver(location)
+    }
+
+    private func deliver(_ location: CLLocation) {
         let fix = location.userLocation
         lastLocation = fix
         onLocation?(fix)
         delegate?.locationManager(self, didUpdateLocations: [fix])
     }
+
     static func isUsable(_ location: CLLocation, now: Date = .now) -> Bool {
-        location.horizontalAccuracy >= 0 && location.horizontalAccuracy <= 50
+        location.horizontalAccuracy >= 0 && location.horizontalAccuracy <= 75
             && abs(location.timestamp.timeIntervalSince(now)) <= 15
+            && CLLocationCoordinate2DIsValid(location.coordinate)
+    }
+
+    static func isUsableForInitialFix(_ location: CLLocation, now: Date = .now) -> Bool {
+        location.horizontalAccuracy >= 0 && location.horizontalAccuracy <= 250
+            && abs(location.timestamp.timeIntervalSince(now)) <= 60
             && CLLocationCoordinate2DIsValid(location.coordinate)
     }
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {

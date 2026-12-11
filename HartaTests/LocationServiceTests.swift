@@ -112,4 +112,30 @@ struct LocationServiceTests {
         #expect(service.errorMessage != nil)
         #expect(!service.isLocating)
     }
+
+    @Test func explicitLocateRestartsStationaryTrackingAndResetsDistanceFilter() {
+        let manager = TestLocationManager()
+        let service = LocationService(manager: manager)
+
+        service.startTracking(requestPermission: true)
+        #expect(manager.distanceFilter == kCLDistanceFilterNone)
+        #expect(manager.starts == 1)
+        #expect(manager.stops == 0)
+
+        let ts = Date()
+        service.locationManager(manager, didUpdateLocations: [location(45, at: ts)])
+        #expect(manager.distanceFilter == 5)
+        #expect(!service.isLocating)
+
+        service.locate()
+        #expect(manager.stops == 1)
+        #expect(manager.starts == 2)
+        #expect(manager.distanceFilter == kCLDistanceFilterNone)
+        #expect(service.isLocating)
+
+        service.locationManager(manager, didUpdateLocations: [location(45, at: ts)])
+        #expect(manager.distanceFilter == 5)
+        #expect(!service.isLocating)
+        service.stop()
+    }
 }

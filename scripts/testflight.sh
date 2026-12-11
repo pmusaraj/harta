@@ -59,11 +59,15 @@ xcodebuild -project Harta.xcodeproj -scheme Harta -configuration Release \
   "${AUTH[@]}" "CURRENT_PROJECT_VERSION=$BUILD_NUMBER" archive \
   2>&1 | tee "$OUTPUT/archive.log"
 
-# Verify the actual archived app so a missing local secret or simulator-only scene cannot reach testers.
-python3 - "$ARCHIVE/Products/Applications/Harta.app/Info.plist" <<'PYVERIFY'
+# Verify the actual archived app so a missing local secret or CarPlay misconfiguration cannot reach testers.
+python3 - "$ARCHIVE/Products/Applications/Harta.app" <<'PYVERIFY'
+import pathlib
 import plistlib
+import subprocess
 import sys
-with open(sys.argv[1], "rb") as source:
+
+app_path = pathlib.Path(sys.argv[1])
+with open(app_path / "Info.plist", "rb") as source:
     info = plistlib.load(source)
 key = info.get("StadiaMapsAPIKey", "").strip()
 if not key or key.startswith("$(") or key == "your-stadia-api-key":
@@ -73,11 +77,24 @@ has_tomtom = bool(tomtom and not tomtom.startswith("$(") and tomtom != "your-tom
 if not info.get("CKSharingSupported"):
     sys.exit("Archive rejected: CloudKit sharing support is missing.")
 scenes = info.get("UIApplicationSceneManifest", {}).get("UISceneConfigurations", {})
-if "CPTemplateApplicationSceneSessionRoleApplication" in scenes:
-    sys.exit("Archive rejected: CarPlay scene role must remain Simulator-only until entitled.")
+if "CPTemplateApplicationSceneSessionRoleApplication" not in scenes:
+    sys.exit("Archive rejected: CarPlay navigation scene configuration is missing.")
+raw_entitlements = subprocess.check_output(
+    ["codesign", "-d", "--entitlements", "-", "--xml", str(app_path)],
+    stderr=subprocess.DEVNULL,
+)
+entitlements = plistlib.loads(raw_entitlements)
+if entitlements.get("com.apple.developer.carplay-maps") is not True:
+    sys.exit("Archive rejected: com.apple.developer.carplay-maps entitlement is missing.")
+other_carplay = [
+    k for k in entitlements
+    if k.startswith("com.apple.developer.carplay-") and k != "com.apple.developer.carplay-maps"
+]
+if other_carplay:
+    sys.exit(f"Archive rejected: conflicting CarPlay entitlements present: {', '.join(other_carplay)}")
 print(
     f"Archive verified: Stadia key present, TomTom key {'present' if has_tomtom else 'not configured'}, "
-    "CloudKit sharing enabled, and no unentitled CarPlay scene role. Key values hidden."
+    "CloudKit sharing enabled, CarPlay navigation scene present, and com.apple.developer.carplay-maps entitlement signed. Key values hidden."
 )
 PYVERIFY
 

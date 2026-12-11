@@ -7,6 +7,10 @@ final class DirectionsModel {
     var mode: TravelMode = .walking { didSet { preferences.set(mode.rawValue, forKey: "travelMode") } }
     private let preferences: UserDefaults
     private(set) var route: MapRoute?
+    private(set) var completedRoutePoints: [MapRoute.Point] = []
+    private(set) var remainingRoutePoints: [MapRoute.Point] = []
+    private(set) var hasRouteProgress = false
+    private(set) var routeProgressVersion = UUID()
     private(set) var isLoading = false
     private(set) var errorMessage: String?
     var selectedStep: MapRoute.Step?
@@ -22,6 +26,7 @@ final class DirectionsModel {
     func clear() {
         task?.cancel(); generation = UUID(); isLoading = false
         route = nil; selectedStep = nil; errorMessage = nil
+        clearNavigationProgress()
     }
     @discardableResult func calculate(to destination: Place) -> Task<Void, Never>? {
         clear()
@@ -45,6 +50,44 @@ final class DirectionsModel {
     func showNavigationGeometry(_ points: [MapRoute.Point]) {
         route = MapRoute(points: points, steps: [], seconds: 0, kilometers: 0)
         selectedStep = nil
+        clearNavigationProgress()
+    }
+
+    func updateNavigationProgress(completed: [MapRoute.Point], remaining: [MapRoute.Point]) {
+        guard !hasRouteProgress || completedRoutePoints != completed || remainingRoutePoints != remaining else { return }
+        completedRoutePoints = completed
+        remainingRoutePoints = remaining
+        hasRouteProgress = true
+        routeProgressVersion = UUID()
+    }
+
+    func clearNavigationProgress() {
+        guard hasRouteProgress || !completedRoutePoints.isEmpty || !remainingRoutePoints.isEmpty else { return }
+        completedRoutePoints = []
+        remainingRoutePoints = []
+        hasRouteProgress = false
+        routeProgressVersion = UUID()
+    }
+
+    func syncNavigationRoute(
+        _ route: MapRoute?,
+        completed: [MapRoute.Point],
+        remaining: [MapRoute.Point],
+        hasProgress: Bool
+    ) {
+        guard let route else {
+            clear()
+            return
+        }
+        if self.route?.id != route.id {
+            self.route = route
+            selectedStep = nil
+        }
+        if hasProgress {
+            updateNavigationProgress(completed: completed, remaining: remaining)
+        } else {
+            clearNavigationProgress()
+        }
     }
     func select(_ step: MapRoute.Step?) { selectedStep = step; cameraRequest = UUID() }
 }

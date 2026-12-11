@@ -5,31 +5,63 @@ struct NavigationControlsBar: View {
     let onEnd: () -> Void
 
     var body: some View {
+        let hasEstimate = model.remaining != nil && !model.arrived
+
         VStack(spacing: 12) {
-            if let remaining = model.remaining, !model.arrived {
-                Text(remaining).font(.headline)
+            VStack(spacing: 2) {
+                if let remaining = model.remaining, !model.arrived {
+                    Text(remaining)
+                        .font(.headline)
+                        .monospacedDigit()
+                }
+                Text(model.destination.name)
+                    .font(hasEstimate ? .subheadline : .headline)
+                    .foregroundStyle(hasEstimate ? .secondary : .primary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
             }
-            Text(model.destination.name).lineLimit(2)
-            HStack {
-                Button(model.isMuted ? "Unmute" : "Mute",
-                       systemImage: model.isMuted ? "speaker.slash" : "speaker.wave.2",
-                       action: model.toggleMute)
-                    .accessibilityIdentifier("navigation.mute")
-                Spacer()
-                Button("Recenter", systemImage: "location.fill", action: model.recenter)
-                Spacer()
-                Button(model.arrived ? "Done" : "End", role: .destructive, action: onEnd)
-                    .accessibilityIdentifier("navigation.end")
+
+            HStack(spacing: 8) {
+                Button(action: model.toggleMute) {
+                    Label(
+                        model.isMuted ? "Unmute" : "Mute",
+                        systemImage: model.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill"
+                    )
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity)
+                }
+                .accessibilityIdentifier("navigation.mute")
+
+                Button(action: model.recenter) {
+                    Label("Recenter", systemImage: "location.fill")
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity)
+                }
+
+                Button(role: .destructive, action: onEnd) {
+                    Label(
+                        model.arrived ? "Done" : "End",
+                        systemImage: model.arrived ? "checkmark" : "xmark"
+                    )
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity)
+                }
+                .tint(.red)
+                .accessibilityIdentifier("navigation.end")
             }
+            .font(.subheadline.weight(.semibold))
+            .labelStyle(.titleAndIcon)
             .buttonStyle(.bordered)
-            HStack {
-                Link("© OpenStreetMap", destination: AppConfiguration.osmCredit)
-                Link("© OpenMapTiles", destination: AppConfiguration.tilesCredit)
-            }
-            .font(.caption2)
+            .buttonBorderShape(.capsule)
+            .controlSize(.regular)
         }
-        .padding()
-        .background(.regularMaterial, in: .rect(cornerRadius: 24))
-        .padding()
+        .padding(.horizontal, 14)
+        .padding(.vertical, 14)
+        .glassEffect(.regular, in: .rect(cornerRadius: 24))
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
     }
 }

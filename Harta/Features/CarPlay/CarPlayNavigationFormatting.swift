@@ -5,18 +5,36 @@ import UIKit
 
 /// Formats Harta routes, EV stations, and Ferrostar navigation updates into CarPlay model objects.
 enum CarPlayNavigationFormatting {
-    static func travelEstimates(distanceMeters: Double, durationSeconds: Double) -> CPTravelEstimates {
+    static func travelEstimates(
+        distanceMeters: Double,
+        durationSeconds: Double,
+        locale: Locale = .current
+    ) -> CPTravelEstimates {
         let safeMeters = (distanceMeters.isFinite && distanceMeters >= 0) ? distanceMeters : 0
         let safeSeconds = (durationSeconds.isFinite && durationSeconds >= 0) ? durationSeconds : 0
-        let distanceRemaining = Measurement<UnitLength>(value: safeMeters, unit: .meters)
-        let displayDistance: Measurement<UnitLength> = if safeMeters >= 1_000 {
-            distanceRemaining.converted(to: .kilometers)
+        let usesMiles = locale.measurementSystem == .us || locale.measurementSystem == .uk
+
+        let measurement: Measurement<UnitLength>
+        if usesMiles {
+            let metersPerMile = 1_609.344
+            if safeMeters >= metersPerMile {
+                let roundedMiles = ((safeMeters / metersPerMile) * 2).rounded() / 2
+                measurement = Measurement<UnitLength>(value: roundedMiles, unit: .miles)
+            } else {
+                measurement = Measurement<UnitLength>(value: (safeMeters / 0.3048).rounded(), unit: .feet)
+            }
         } else {
-            Measurement<UnitLength>(value: safeMeters.rounded(), unit: .meters)
+            if safeMeters >= 1_000 {
+                let roundedKilometers = ((safeMeters / 1_000) * 2).rounded() / 2
+                measurement = Measurement<UnitLength>(value: roundedKilometers, unit: .kilometers)
+            } else {
+                measurement = Measurement<UnitLength>(value: safeMeters.rounded(), unit: .meters)
+            }
         }
+
         return CPTravelEstimates(
-            distanceRemaining: distanceRemaining,
-            distanceRemainingToDisplay: displayDistance,
+            distanceRemaining: measurement,
+            distanceRemainingToDisplay: measurement,
             timeRemaining: safeSeconds
         )
     }
@@ -69,7 +87,9 @@ enum CarPlayNavigationFormatting {
         }
         maneuver.dashboardInstructionVariants = [primary]
 
-        let symbolConfig = UIImage.SymbolConfiguration(pointSize: 28, weight: .bold)
+        maneuver.cardBackgroundColor = HartaColors.carPlayGuidanceBackground
+
+        let symbolConfig = UIImage.SymbolConfiguration(pointSize: 22, weight: .semibold)
         let icon = UIImage(systemName: symbolName, withConfiguration: symbolConfig)
             ?? UIImage(systemName: "arrow.up", withConfiguration: symbolConfig)
         maneuver.symbolImage = icon

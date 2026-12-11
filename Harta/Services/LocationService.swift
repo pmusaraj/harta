@@ -15,6 +15,7 @@ final class LocationService: NSObject, @preconcurrency CLLocationManagerDelegate
     }
     private var tracksContinuously = false
     private var running = false
+    private var isUpdatingLocation = false
     private var lastTimestamp: Date?
     private var timeout: Task<Void, Never>?
     private var reportsTimeout = false
@@ -25,7 +26,7 @@ final class LocationService: NSObject, @preconcurrency CLLocationManagerDelegate
         super.init()
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyBest
-        manager.distanceFilter = 5
+        manager.distanceFilter = kCLDistanceFilterNone
         manager.pausesLocationUpdatesAutomatically = false
     }
 
@@ -61,6 +62,7 @@ final class LocationService: NSObject, @preconcurrency CLLocationManagerDelegate
 
     func stop() {
         running = false
+        isUpdatingLocation = false
         manager.stopUpdatingLocation()
         timeout?.cancel()
         timeout = nil
@@ -79,8 +81,11 @@ final class LocationService: NSObject, @preconcurrency CLLocationManagerDelegate
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard running,
-              let location = locations.filter({ Self.isUsable($0) }).max(by: { $0.timestamp < $1.timestamp }),
-              lastTimestamp.map({ location.timestamp > $0 }) ?? true else { return }
+              let location = locations.filter({ Self.isUsable($0) }).max(by: { $0.timestamp < $1.timestamp }) else { return }
+        if let lastTimestamp {
+            let isFreshEnough = isLocating ? location.timestamp >= lastTimestamp : location.timestamp > lastTimestamp
+            guard isFreshEnough else { return }
+        }
         lastTimestamp = location.timestamp
         fix = LocationFix(timestamp: location.timestamp, latitude: location.coordinate.latitude, longitude: location.coordinate.longitude)
         error = nil
@@ -89,13 +94,17 @@ final class LocationService: NSObject, @preconcurrency CLLocationManagerDelegate
         reportsTimeout = false
         timeout?.cancel()
         timeout = nil
-        if !tracksContinuously { stop() }
+        if tracksContinuously {
+            manager.distanceFilter = 5
+        } else {
+            stop()
+        }
     }
 
     static func isUsable(_ location: CLLocation, now: Date = .now) -> Bool {
         CLLocationCoordinate2DIsValid(location.coordinate)
             && location.horizontalAccuracy >= 0
-            && location.timestamp.timeIntervalSince(now) <= 1
+            && location.timestamp.timeIntervalSince(now) <= 5
             && now.timeIntervalSince(location.timestamp) <= 15
     }
 
@@ -108,7 +117,22 @@ final class LocationService: NSObject, @preconcurrency CLLocationManagerDelegate
     }
 
     private func requestLocation() {
+        manager.distanceFilter = kCLDistanceFilterNone
+        if let cached = manager.location,
+           Self.isUsable(cached),
+           lastTimestamp.map({ cached.timestamp >= $0 }) ?? true {
+            if !isUpdatingLocation {
+                isUpdatingLocation = true
+                manager.startUpdatingLocation()
+            }
+            locationManager(manager, didUpdateLocations: [cached])
+            return
+        }
+        if isUpdatingLocation {
+            manager.stopUpdatingLocation()
+        }
         // Continuous updates also allow a poor initial fix to improve immediately.
+        isUpdatingLocation = true
         manager.startUpdatingLocation()
         timeout?.cancel()
         let locationTimeout = locationTimeout

@@ -27,6 +27,7 @@ targets:
     entitlements:
       path: Harta/Resources/Harta.entitlements
       properties:
+        com.apple.developer.carplay-maps: true
         com.apple.developer.icloud-container-identifiers: [iCloud.com.musaraj.harta]
         com.apple.developer.icloud-services: [CloudKit]
         com.apple.developer.icloud-container-environment: Development
@@ -46,6 +47,10 @@ targets:
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: true
           UISceneConfigurations:
+            CPTemplateApplicationSceneSessionRoleApplication:
+              - UISceneClassName: CPTemplateApplicationScene
+                UISceneConfigurationName: CarPlay
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).CarPlaySceneDelegate
             UIWindowSceneSessionRoleApplication:
               - UISceneConfigurationName: Default
                 UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SharingSceneDelegate
@@ -61,8 +66,6 @@ targets:
         INFOPLIST_KEY_NSMicrophoneUsageDescription: Use your microphone for on-device voice search and directions. Audio is not saved or uploaded.
         INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: Show your position and provide turn-by-turn guidance while you navigate.
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        "CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]": Harta/Resources/HartaCarPlaySimulator.entitlements
-        "INFOPLIST_FILE[sdk=iphonesimulator*]": Configuration/InfoCarPlaySimulator.plist
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
   HartaTests:

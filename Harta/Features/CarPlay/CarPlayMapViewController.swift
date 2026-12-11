@@ -14,6 +14,8 @@ final class CarPlayMapViewController: UIViewController {
     private var userCoordinate: CLLocationCoordinate2D?
     private var liveEVStations: [EVStationAvailability] = []
     private var showEVLayer = false
+    private var isNavigating = false
+    private var navigationZoom: Double = 16.5
     private var lastAppliedStyleURL: URL?
     private var defaultsObserver: NSObjectProtocol?
 
@@ -67,6 +69,23 @@ final class CarPlayMapViewController: UIViewController {
         renderCurrentOverlaysAndAnnotations()
     }
 
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        applyNavigationContentInsetIfNeeded()
+    }
+
+    func setNavigating(_ navigating: Bool) {
+        guard isNavigating != navigating else { return }
+        isNavigating = navigating
+        if navigating {
+            navigationZoom = 16.5
+            applyNavigationContentInsetIfNeeded()
+        } else {
+            applyNavigationContentInsetIfNeeded()
+            mapView?.setDirection(0, animated: true)
+        }
+    }
+
     func focus(on place: Place) {
         selectedPlace = place
         mapModel.focus(on: place)
@@ -89,11 +108,26 @@ final class CarPlayMapViewController: UIViewController {
         renderCurrentOverlaysAndAnnotations()
     }
 
+    func followNavigation(coordinate: CLLocationCoordinate2D, heading: CLLocationDirection?, animated: Bool = true) {
+        userCoordinate = coordinate
+        mapModel.locate(coordinate)
+        if !isNavigating {
+            isNavigating = true
+        }
+        applyNavigationContentInsetIfNeeded()
+        if let mapView {
+            let targetDirection = heading ?? mapView.direction
+            mapView.setCenter(coordinate, zoomLevel: navigationZoom, direction: targetDirection, animated: animated)
+        }
+        renderCurrentOverlaysAndAnnotations()
+    }
+
     func pan(by translation: CGPoint) {
         guard let mapView else { return }
+        let anchor = mapAnchorPoint(in: mapView)
         let targetScreenPoint = CGPoint(
-            x: mapView.bounds.midX - translation.x,
-            y: mapView.bounds.midY - translation.y
+            x: anchor.x - translation.x,
+            y: anchor.y - translation.y
         )
         let nextCenter = mapView.convert(targetScreenPoint, toCoordinateFrom: mapView)
         mapView.setCenter(nextCenter, animated: false)
@@ -116,7 +150,8 @@ final class CarPlayMapViewController: UIViewController {
             0
         }
         guard dx != 0 || dy != 0 else { return }
-        let targetScreenPoint = CGPoint(x: mapView.bounds.midX + dx, y: mapView.bounds.midY + dy)
+        let anchor = mapAnchorPoint(in: mapView)
+        let targetScreenPoint = CGPoint(x: anchor.x + dx, y: anchor.y + dy)
         let nextCenter = mapView.convert(targetScreenPoint, toCoordinateFrom: mapView)
         mapView.setCenter(nextCenter, animated: true)
     }
@@ -124,25 +159,38 @@ final class CarPlayMapViewController: UIViewController {
     func zoom(by scale: CGFloat) {
         guard let mapView, scale > 0 else { return }
         let nextZoom = max(2.0, min(19.0, mapView.zoomLevel + log2(scale)))
+        if isNavigating { navigationZoom = nextZoom }
         mapView.setZoomLevel(nextZoom, animated: false)
     }
 
     func zoomIn() {
         guard let mapView else { return }
-        mapView.setZoomLevel(min(19.0, mapView.zoomLevel + 1.0), animated: true)
+        let nextZoom = min(19.0, mapView.zoomLevel + 1.0)
+        if isNavigating { navigationZoom = nextZoom }
+        mapView.setZoomLevel(nextZoom, animated: true)
     }
 
     func zoomOut() {
         guard let mapView else { return }
-        mapView.setZoomLevel(max(2.0, mapView.zoomLevel - 1.0), animated: true)
+        let nextZoom = max(2.0, mapView.zoomLevel - 1.0)
+        if isNavigating { navigationZoom = nextZoom }
+        mapView.setZoomLevel(nextZoom, animated: true)
     }
 
-    func showRoute(_ route: MapRoute?, fitBounds: Bool, animated: Bool = true) {
-        if let route {
-            directionsModel.showNavigationGeometry(route.points)
-        } else {
-            directionsModel.clear()
-        }
+    func showRoute(
+        _ route: MapRoute?,
+        completedPoints: [MapRoute.Point] = [],
+        remainingPoints: [MapRoute.Point] = [],
+        hasProgress: Bool = false,
+        fitBounds: Bool,
+        animated: Bool = true
+    ) {
+        directionsModel.syncNavigationRoute(
+            route,
+            completed: completedPoints,
+            remaining: remainingPoints,
+            hasProgress: hasProgress
+        )
         guard let mapView else { return }
         coordinator.fitsRouteCamera = false
         coordinator.updateRoute(on: mapView, directions: directionsModel, animated: animated)
@@ -183,6 +231,24 @@ final class CarPlayMapViewController: UIViewController {
     }
 
     // MARK: - Private
+
+    private func applyNavigationContentInsetIfNeeded() {
+        guard let mapView, mapView.bounds.width > 0, mapView.bounds.height > 0 else { return }
+        let targetInset = isNavigating
+            ? UIEdgeInsets(top: mapView.bounds.height * 0.56, left: mapView.bounds.width * 0.52, bottom: 0, right: 0)
+            : .zero
+        if mapView.contentInset != targetInset {
+            mapView.contentInset = targetInset
+        }
+    }
+
+    private func mapAnchorPoint(in mapView: MLNMapView) -> CGPoint {
+        let inset = mapView.contentInset
+        return CGPoint(
+            x: inset.left + (mapView.bounds.width - inset.left - inset.right) * 0.5,
+            y: inset.top + (mapView.bounds.height - inset.top - inset.bottom) * 0.5
+        )
+    }
 
     private func currentStyleURL(isDark: Bool) -> URL? {
         let raw = UserDefaults.standard.string(forKey: MapStyle.preferenceKey) ?? MapStyle.everyday.rawValue

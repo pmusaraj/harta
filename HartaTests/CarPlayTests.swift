@@ -6,17 +6,40 @@ import Testing
 @Suite(.serialized)
 struct CarPlayTests {
     @Test func formatsTravelEstimatesAcrossUnitsAndInvalidInputs() {
-        let shortEstimates = CarPlayNavigationFormatting.travelEstimates(distanceMeters: 450, durationSeconds: 95)
+        let metricLocale = Locale(identifier: "en_CA")
+        let shortEstimates = CarPlayNavigationFormatting.travelEstimates(distanceMeters: 450, durationSeconds: 95, locale: metricLocale)
         #expect(shortEstimates.distanceRemaining.unit == .meters)
         #expect(shortEstimates.distanceRemainingToDisplay.unit == .meters)
         #expect(shortEstimates.distanceRemainingToDisplay.value == 450)
         #expect(shortEstimates.timeRemaining == 95)
 
-        let longEstimates = CarPlayNavigationFormatting.travelEstimates(distanceMeters: 2_500, durationSeconds: 300)
-        #expect(longEstimates.distanceRemainingToDisplay.unit == .kilometers)
-        #expect(abs(longEstimates.distanceRemainingToDisplay.value - 2.5) < 0.001)
+        let roundedHalfUp = CarPlayNavigationFormatting.travelEstimates(distanceMeters: 6_566, durationSeconds: 660, locale: metricLocale)
+        #expect(roundedHalfUp.distanceRemaining.unit == .kilometers)
+        #expect(roundedHalfUp.distanceRemainingToDisplay.unit == .kilometers)
+        #expect(abs(roundedHalfUp.distanceRemaining.value - 6.5) < 0.001)
+        #expect(abs(roundedHalfUp.distanceRemainingToDisplay.value - 6.5) < 0.001)
 
-        let invalidEstimates = CarPlayNavigationFormatting.travelEstimates(distanceMeters: .nan, durationSeconds: -20)
+        let roundedDownKm = CarPlayNavigationFormatting.travelEstimates(distanceMeters: 1_240, durationSeconds: 120, locale: metricLocale)
+        #expect(abs(roundedDownKm.distanceRemainingToDisplay.value - 1.0) < 0.001)
+
+        let roundedHalfKm = CarPlayNavigationFormatting.travelEstimates(distanceMeters: 1_260, durationSeconds: 130, locale: metricLocale)
+        #expect(abs(roundedHalfKm.distanceRemainingToDisplay.value - 1.5) < 0.001)
+
+        let imperialLocale = Locale(identifier: "en_US")
+        let halfMiles = CarPlayNavigationFormatting.travelEstimates(distanceMeters: 2_414, durationSeconds: 180, locale: imperialLocale)
+        #expect(halfMiles.distanceRemaining.unit == .miles)
+        #expect(halfMiles.distanceRemainingToDisplay.unit == .miles)
+        #expect(abs(halfMiles.distanceRemainingToDisplay.value - 1.5) < 0.001)
+
+        let wholeMiles = CarPlayNavigationFormatting.travelEstimates(distanceMeters: 6_566, durationSeconds: 420, locale: imperialLocale)
+        #expect(wholeMiles.distanceRemainingToDisplay.unit == .miles)
+        #expect(abs(wholeMiles.distanceRemainingToDisplay.value - 4.0) < 0.001)
+
+        let shortImperial = CarPlayNavigationFormatting.travelEstimates(distanceMeters: 300, durationSeconds: 45, locale: imperialLocale)
+        #expect(shortImperial.distanceRemainingToDisplay.unit == .feet)
+        #expect(abs(shortImperial.distanceRemainingToDisplay.value - 984) < 1)
+
+        let invalidEstimates = CarPlayNavigationFormatting.travelEstimates(distanceMeters: .nan, durationSeconds: -20, locale: metricLocale)
         #expect(invalidEstimates.distanceRemaining.value == 0)
         #expect(invalidEstimates.timeRemaining == 0)
     }
@@ -48,13 +71,15 @@ struct CarPlayTests {
             instruction: "Turn right onto Rue Sainte-Catherine",
             secondary: "Toward Peel",
             symbolName: "arrow.turn.up.right",
-            distanceMeters: 1_200,
-            durationSeconds: 120
+            distanceMeters: 2_500,
+            durationSeconds: 180
         )
         #expect(maneuver.instructionVariants.first == "Turn right onto Rue Sainte-Catherine")
         #expect(maneuver.dashboardInstructionVariants.first == "Turn right onto Rue Sainte-Catherine")
+        #expect(maneuver.cardBackgroundColor != nil)
         #expect(maneuver.symbolImage != nil)
-        #expect(maneuver.initialTravelEstimates?.distanceRemainingToDisplay.unit == .kilometers)
+        let maneuverUnit = maneuver.initialTravelEstimates?.distanceRemainingToDisplay.unit
+        #expect(maneuverUnit == .kilometers || maneuverUnit == .miles)
 
         let station = EVStationAvailability(
             id: "tomtom-ev:1",

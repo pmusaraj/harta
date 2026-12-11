@@ -17,6 +17,7 @@ final class MapCoordinator: NSObject, @preconcurrency MLNMapViewDelegate {
     var lastRouteCameraRequest: UUID?
     var routeID: UUID?
     var stepID: Int?
+    var lastRouteProgressVersion: UUID?
     var routeDirections: DirectionsModel?
     var lastCameraRequest: UUID?
     var lastReloadRequest: UUID?
@@ -59,6 +60,8 @@ final class MapCoordinator: NSObject, @preconcurrency MLNMapViewDelegate {
         lastLiveEVSignature = ""
         updateLiveEVChargers(on: mapView, stations: liveEVStations, isDark: isDarkStyle)
         routeID = nil
+        stepID = nil
+        lastRouteProgressVersion = nil
         if let routeDirections { updateRoute(on: mapView, directions: routeDirections, animated: false) }
     }
 

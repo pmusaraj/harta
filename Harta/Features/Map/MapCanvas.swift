@@ -27,7 +27,7 @@ struct MapCanvas: UIViewRepresentable {
         let view = MLNMapView(frame: .zero, styleURL: styleURL)
         view.delegate = context.coordinator
         view.setCenter(CLLocationCoordinate2D(latitude: model.latitude, longitude: model.longitude),
-                       zoomLevel: model.zoom, animated: false)
+                       zoomLevel: model.zoom, direction: model.direction, animated: false)
         view.isPitchEnabled = false
         view.isRotateEnabled = false
         view.compassView.isHidden = true
@@ -82,7 +82,7 @@ struct MapCanvas: UIViewRepresentable {
         if coordinator.lastCameraRequest != model.cameraRequest {
             coordinator.lastCameraRequest = model.cameraRequest
             view.setCenter(CLLocationCoordinate2D(latitude: model.latitude, longitude: model.longitude),
-                           zoomLevel: model.zoom, animated: !reduceMotion)
+                           zoomLevel: model.zoom, direction: model.direction, animated: !reduceMotion)
         }
         coordinator.updateRoute(on: view, directions: directions, animated: !reduceMotion)
         coordinator.updateAnnotations(on: view, selected: model.selectedPlace, user: userCoordinate,

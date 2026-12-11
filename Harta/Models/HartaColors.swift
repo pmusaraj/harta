@@ -32,9 +32,10 @@ enum HartaColors {
 
     // MARK: - Navigation Guidance Banner
 
-    static let navigationBannerBackground = Color(uiColor: dynamic(light: 0x004E54, dark: 0x053C41))
+    static let carPlayGuidanceBackground = rgb(0x8E2929)
+    static let navigationBannerBackground = Color(uiColor: carPlayGuidanceBackground)
     static let navigationBannerBorder = Color(uiColor: UIColor { traits in
-        traits.userInterfaceStyle == .dark ? rgb(0x4DC4C6, alpha: 0.35) : .clear
+        traits.userInterfaceStyle == .dark ? rgb(0xE07A7A, alpha: 0.35) : .clear
     })
 
     // MARK: - EV Availability Semantic Text & Badges

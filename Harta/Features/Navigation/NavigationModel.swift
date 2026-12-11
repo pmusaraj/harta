@@ -13,6 +13,7 @@ final class NavigationModel: Identifiable {
     let directions = DirectionsModel()
     private(set) var state: NavigationState?
     private(set) var coordinate: CLLocationCoordinate2D?
+    private(set) var course: CLLocationDirection?
     private(set) var isPreparing = true
     private(set) var arrived = false
     private(set) var isMuted: Bool
@@ -32,6 +33,9 @@ final class NavigationModel: Identifiable {
     @ObservationIgnored private var previousIdleTimerDisabled = false
     @ObservationIgnored private var ownsIdleTimer = false
     @ObservationIgnored private var hasStarted = false
+    @ObservationIgnored private var hasCenteredNavigationCamera = false
+    @ObservationIgnored private var completedSegmentIndex = 0
+    @ObservationIgnored private var completedSegmentFraction = 0.0
 
     init(destination: Place, mode: TravelMode, preferences: UserDefaults = .standard) {
         self.destination = destination
@@ -82,10 +86,100 @@ final class NavigationModel: Identifiable {
         if case .deviation = deviation { return true }
         return false
     }
+    private nonisolated static let supportedValhallaLanguages: [String: String] = {
+        let tags = [
+            "ar-SA", "bg-BG", "ca-ES", "cs-CZ", "da-DK", "de-DE", "el-GR",
+            "en-AU", "en-GB", "en-US", "es-ES", "et-EE", "fi-FI", "fr-FR",
+            "he-IL", "hi-IN", "hu-HU", "it-IT", "ja-JP", "ko-KR", "mn-MN",
+            "nb-NO", "nl-NL", "pl-PL", "pt-BR", "pt-PT", "ro-RO", "ru-RU",
+            "sk-SK", "sl-SI", "sv-SE", "tr-TR", "uk-UA", "vi-VN", "zh-CN"
+        ]
+        return Dictionary(uniqueKeysWithValues: tags.map { ($0.lowercased(), $0) })
+    }()
+
+    private nonisolated static let fallbackValhallaLanguageByPrimary: [String: String] = {
+        var map: [String: String] = [
+            "en": "en-US", "es": "es-ES", "fr": "fr-FR", "pt": "pt-BR", "no": "nb-NO", "zh": "zh-CN"
+        ]
+        for tag in supportedValhallaLanguages.values {
+            let primary = String(tag.split(separator: "-")[0]).lowercased()
+            map[primary] = map[primary] ?? tag
+        }
+        return map
+    }()
+
+    nonisolated static func valhallaLanguage(for preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+        for rawTag in preferredLanguages {
+            let parts = rawTag.replacingOccurrences(of: "_", with: "-").split(separator: "-").map(String.init)
+            guard let primary = parts.first?.lowercased(), !primary.isEmpty else { continue }
+            if let exact = supportedValhallaLanguages[parts.joined(separator: "-").lowercased()] {
+                return exact
+            }
+            if parts.count >= 2, let region = parts.last?.lowercased(),
+               let languageRegion = supportedValhallaLanguages["\(primary)-\(region)"] {
+                return languageRegion
+            }
+            if let fallback = fallbackValhallaLanguageByPrimary[primary] {
+                return fallback
+            }
+        }
+        return "en-US"
+    }
+
     nonisolated static func distance(_ meters: Double) -> String {
         guard meters.isFinite else { return "—" }
         if meters < 1000 { return "\(max(0, meters).rounded().formatted(.number.precision(.fractionLength(0)))) m" }
         return "\((meters / 1000).formatted(.number.precision(.fractionLength(1)))) km"
+    }
+
+    nonisolated static func angularDifference(_ a: CLLocationDirection, _ b: CLLocationDirection) -> CLLocationDirection {
+        let diff = abs((a - b).truncatingRemainder(dividingBy: 360))
+        return min(diff, 360 - diff)
+    }
+
+    nonisolated static func bearing(from start: CLLocationCoordinate2D, to end: CLLocationCoordinate2D) -> CLLocationDirection? {
+        guard CLLocationCoordinate2DIsValid(start), CLLocationCoordinate2DIsValid(end) else { return nil }
+        let startLocation = CLLocation(latitude: start.latitude, longitude: start.longitude)
+        let endLocation = CLLocation(latitude: end.latitude, longitude: end.longitude)
+        guard startLocation.distance(from: endLocation) >= 1 else { return nil }
+
+        let lat1 = start.latitude * .pi / 180
+        let lat2 = end.latitude * .pi / 180
+        let dLon = (end.longitude - start.longitude) * .pi / 180
+        let y = sin(dLon) * cos(lat2)
+        let x = cos(lat1) * sin(lat2) - sin(lat1) * cos(lat2) * cos(dLon)
+        let degrees = atan2(y, x) * 180 / .pi
+        return (degrees.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360)
+    }
+
+    nonisolated static func routeBearing(from current: CLLocationCoordinate2D, along coordinates: [CLLocationCoordinate2D]) -> CLLocationDirection? {
+        guard CLLocationCoordinate2DIsValid(current), !coordinates.isEmpty else { return nil }
+        let currentLocation = CLLocation(latitude: current.latitude, longitude: current.longitude)
+        var nearestIndex = 0
+        var minDistance = Double.infinity
+        for (index, coord) in coordinates.enumerated() {
+            let distance = currentLocation.distance(from: CLLocation(latitude: coord.latitude, longitude: coord.longitude))
+            if distance < minDistance {
+                minDistance = distance
+                nearestIndex = index
+            }
+        }
+        var targetIndex = nearestIndex
+        for index in (nearestIndex + 1)..<coordinates.count {
+            targetIndex = index
+            let distance = currentLocation.distance(from: CLLocation(latitude: coordinates[index].latitude, longitude: coordinates[index].longitude))
+            if distance >= 10 { break }
+        }
+        if let direction = bearing(from: current, to: coordinates[targetIndex]) {
+            return direction
+        }
+        if nearestIndex + 1 < coordinates.count {
+            return bearing(from: coordinates[nearestIndex], to: coordinates[nearestIndex + 1])
+        }
+        if nearestIndex > 0 {
+            return bearing(from: coordinates[nearestIndex - 1], to: coordinates[nearestIndex])
+        }
+        return nil
     }
 
     func startIfNeeded() {
@@ -96,8 +190,12 @@ final class NavigationModel: Identifiable {
     func start() {
         stop()
         hasStarted = true
+        hasCenteredNavigationCamera = false
+        completedSegmentIndex = 0
+        completedSegmentFraction = 0
+        directions.clear()
         isPreparing = true; arrived = false; errorMessage = nil; gpsMessage = nil
-        lastFixAt = nil; state = nil; followsLocation = true
+        lastFixAt = nil; state = nil; course = nil; followsLocation = true
         map.focus(on: destination)
         let token = generation
         let location = NavigationLocationProvider(mode: mode)
@@ -110,6 +208,9 @@ final class NavigationModel: Identifiable {
             guard let self, token == self.generation else { return }
             self.lastFixAt = .now; self.gpsMessage = nil
             self.coordinate = fix.coordinates.clLocationCoordinate2D
+            if let degrees = fix.courseOverGround?.degrees {
+                self.course = CLLocationDirection(degrees)
+            }
             if self.core == nil && !self.requestingRoute { self.prepare(from: fix, token: token) }
         }
         location.startUpdating()
@@ -135,11 +236,11 @@ final class NavigationModel: Identifiable {
                     guard let self, self.generation == token else { return }
                     self.errorMessage = message
                 }
-                let language = Locale.preferredLanguages.first ?? "en-US"
+                let language = Self.valhallaLanguage()
                 let engine = try FerrostarCore(
                     wellKnownRouteProvider: .valhalla(endpointUrl: AppConfiguration.routingEndpoint.absoluteString,
                                                      profile: mode.rawValue, optionsJson: nil)
-                        .withJsonOptions(options: ["language": language, "units": "kilometers"]),
+                        .withJsonOptions(options: ["directions_options": ["language": language, "units": "kilometers"]]),
                     locationProvider: provider,
                     navigationControllerConfig: Self.configuration(mode: mode), networkSession: network,
                     spokenInstructionObserver: .initAVSpeechSynthesizer(isMuted: isMuted))
@@ -163,6 +264,7 @@ final class NavigationModel: Identifiable {
             } catch {
                 guard token == generation, !Task.isCancelled else { return }
                 requestingRoute = false; isPreparing = false
+                watchdog?.cancel(); watchdog = nil
                 errorMessage = (error as? StadiaServiceError)?.errorDescription ?? "Navigation couldn’t start. Check your connection and location, then retry."
                 provider.stopUpdating()
             }
@@ -179,11 +281,38 @@ final class NavigationModel: Identifiable {
                     let nextCoordinate = fix.coordinates.clLocationCoordinate2D
                     let changed = self.coordinate?.latitude != nextCoordinate.latitude
                         || self.coordinate?.longitude != nextCoordinate.longitude
+                    let previousCourse = self.course
                     self.coordinate = nextCoordinate
-                    if self.followsLocation && changed { self.map.locate(nextCoordinate) }
+                    if let degrees = fix.courseOverGround?.degrees {
+                        self.course = CLLocationDirection(degrees)
+                    } else {
+                        let stepCoords = state.currentStep?.geometry.map(\.clLocationCoordinate2D) ?? []
+                        let fallbackBearing = Self.routeBearing(from: nextCoordinate, along: stepCoords)
+                            ?? Self.routeBearing(from: nextCoordinate, along: state.routeGeometry.map(\.clLocationCoordinate2D))
+                        if let fallbackBearing {
+                            self.course = fallbackBearing
+                        }
+                    }
+                    let courseChanged: Bool
+                    switch (previousCourse, self.course) {
+                    case let (old?, new?):
+                        courseChanged = Self.angularDifference(old, new) >= 1.0
+                    case (nil, nil):
+                        courseChanged = false
+                    default:
+                        courseChanged = true
+                    }
+                    if self.followsLocation && (changed || courseChanged || !self.hasCenteredNavigationCamera) {
+                        self.hasCenteredNavigationCamera = true
+                        self.map.locate(nextCoordinate, direction: self.course)
+                    }
+                    if !self.offRoute {
+                        self.updateDrivingTrajectoryProgress(at: nextCoordinate)
+                    }
                 }
                 if case .complete = state.tripState {
                     self.arrived = true
+                    self.updateDrivingTrajectoryProgress(at: self.coordinate, arrived: true)
                     self.finishTracking()
                 }
                 if !self.offRoute && !self.rerouting { self.errorMessage = nil }
@@ -194,7 +323,10 @@ final class NavigationModel: Identifiable {
             for await route in engine.$route.values {
                 guard let self, self.generation == token, !Task.isCancelled else { return }
                 guard let route else { continue }
+                self.completedSegmentIndex = 0
+                self.completedSegmentFraction = 0
                 self.directions.showNavigationGeometry(route.geometry.map { .init(latitude: $0.lat, longitude: $0.lng) })
+                self.updateDrivingTrajectoryProgress(at: self.coordinate, arrived: self.arrived)
                 self.errorMessage = nil
             }
         }
@@ -213,7 +345,34 @@ final class NavigationModel: Identifiable {
         preferences.set(!isMuted, forKey: "navigationVoiceEnabled")
         core?.spokenInstructionObserver.toggleMute()
     }
-    func recenter() { followsLocation = true; if let coordinate { map.locate(coordinate) } }
+    func updateDrivingTrajectoryProgress(at coordinate: CLLocationCoordinate2D?, arrived: Bool = false) {
+        guard mode == .driving, let route = directions.route, route.points.count >= 2 else {
+            directions.clearNavigationProgress()
+            return
+        }
+        if arrived {
+            directions.updateNavigationProgress(completed: route.points, remaining: [])
+            return
+        }
+        guard let coordinate else { return }
+        guard let split = MapRoute.splitTrajectory(
+            points: route.points,
+            at: MapRoute.Point(latitude: coordinate.latitude, longitude: coordinate.longitude),
+            minimumSegmentIndex: completedSegmentIndex,
+            minimumSegmentFraction: completedSegmentFraction
+        ) else { return }
+        completedSegmentIndex = split.segmentIndex
+        completedSegmentFraction = split.segmentFraction
+        directions.updateNavigationProgress(completed: split.completed, remaining: split.remaining)
+    }
+
+    func recenter() {
+        followsLocation = true
+        if let coordinate {
+            hasCenteredNavigationCamera = true
+            map.locate(coordinate, direction: course)
+        }
+    }
     private func finishTracking() {
         watchdog?.cancel(); watchdog = nil
         provider?.stopUpdating()
@@ -223,12 +382,16 @@ final class NavigationModel: Identifiable {
     }
     func stop() {
         hasStarted = false
+        hasCenteredNavigationCamera = false
+        completedSegmentIndex = 0
+        completedSegmentFraction = 0
         generation = UUID()
         stateTask?.cancel(); stateTask = nil
         routeUpdatesTask?.cancel(); routeUpdatesTask = nil
         routeTask?.cancel(); routeTask = nil
         core?.stopNavigation(); core = nil
         finishTracking()
+        course = nil
         provider = nil; requestingRoute = false
     }
 }

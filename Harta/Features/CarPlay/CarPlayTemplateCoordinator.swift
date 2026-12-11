@@ -19,13 +19,16 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
     private var currentCarPlayNavigationID: UUID?
     private var lastSyncedManeuverKey = ""
     private var shownArrivalBannerForID: UUID?
-    private var isPanning = false
     private var followsUserWhileBrowsing = true
+    private var lastMapButtonsNavigating: Bool?
+    private var lastBarButtonsState: (Bool, Bool)?
 
     private var searchTask: Task<Void, Never>?
     private var previewTask: Task<Void, Never>?
     private var chargersTask: Task<Void, Never>?
     private var observationTask: Task<Void, Never>?
+    private var autoRecenterTask: Task<Void, Never>?
+    private static let autoRecenterDelay: Duration = .seconds(10)
 
     init(
         interfaceController: CPInterfaceController,
@@ -44,9 +47,10 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
 
     func start() {
         rootMapTemplate.mapDelegate = self
-        rootMapTemplate.automaticallyHidesNavigationBar = false
+        rootMapTemplate.guidanceBackgroundColor = HartaColors.carPlayGuidanceBackground
+        rootMapTemplate.automaticallyHidesNavigationBar = navigationSession.isNavigating
         rootMapTemplate.hidesButtonsWithNavigationBar = false
-        configureMapButtons()
+        updateMapButtons(isNavigating: navigationSession.isNavigating)
         updateBarButtons(isNavigating: navigationSession.isNavigating, isMuted: navigationSession.activeNavigation?.isMuted ?? true)
 
         interfaceController?.setRootTemplate(rootMapTemplate, animated: false) { _, _ in }
@@ -64,6 +68,8 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
         chargersTask = nil
         observationTask?.cancel()
         observationTask = nil
+        autoRecenterTask?.cancel()
+        autoRecenterTask = nil
         activeCPNavigationSession = nil
         locationService.stop()
         rootMapTemplate.mapDelegate = nil
@@ -72,52 +78,66 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
 
     // MARK: - Chrome Configuration
 
-    private func configureMapButtons() {
-        let panButton = CPMapButton { [weak self] _ in
+    private func updateMapButtons(isNavigating: Bool) {
+        guard lastMapButtonsNavigating != isNavigating else { return }
+        lastMapButtonsNavigating = isNavigating
+
+        let zoomInButton = CPMapButton { [weak self] _ in
             guard let self else { return }
-            if self.isPanning {
-                self.isPanning = false
-                self.rootMapTemplate.dismissPanningInterface(animated: true)
+            if self.navigationSession.isNavigating {
+                if self.navigationSession.activeNavigation?.followsLocation == false {
+                    self.pauseNavigationFollowingAndScheduleRecenter()
+                }
             } else {
                 self.followsUserWhileBrowsing = false
-                self.isPanning = true
-                self.rootMapTemplate.showPanningInterface(animated: true)
             }
+            self.mapController.zoomIn()
         }
-        panButton.image = symbolImage("hand.draw.fill")
+        zoomInButton.image = symbolImage("plus")
+
+        let zoomOutButton = CPMapButton { [weak self] _ in
+            guard let self else { return }
+            if self.navigationSession.isNavigating {
+                if self.navigationSession.activeNavigation?.followsLocation == false {
+                    self.pauseNavigationFollowingAndScheduleRecenter()
+                }
+            } else {
+                self.followsUserWhileBrowsing = false
+            }
+            self.mapController.zoomOut()
+        }
+        zoomOutButton.image = symbolImage("minus")
+
+        if isNavigating {
+            rootMapTemplate.mapButtons = [zoomInButton, zoomOutButton]
+            return
+        }
 
         let recenterButton = CPMapButton { [weak self] _ in
             guard let self else { return }
             self.followsUserWhileBrowsing = true
-            if let nav = self.navigationSession.activeNavigation {
-                nav.recenter()
-                if let coord = nav.coordinate {
-                    self.mapController.locate(coord, zoom: 16, animated: true)
-                }
-            } else if let coord = self.locationService.fix?.coordinate {
+            if let coord = self.locationService.fix?.coordinate {
                 self.mapController.locate(coord, zoom: 15, animated: true)
             }
         }
         recenterButton.image = symbolImage("location.fill")
 
-        let zoomInButton = CPMapButton { [weak self] _ in
-            self?.followsUserWhileBrowsing = false
-            self?.mapController.zoomIn()
-        }
-        zoomInButton.image = symbolImage("plus")
-
-        let zoomOutButton = CPMapButton { [weak self] _ in
-            self?.followsUserWhileBrowsing = false
-            self?.mapController.zoomOut()
-        }
-        zoomOutButton.image = symbolImage("minus")
-
-        rootMapTemplate.mapButtons = [panButton, recenterButton, zoomInButton, zoomOutButton]
+        rootMapTemplate.mapButtons = [recenterButton, zoomInButton, zoomOutButton]
     }
 
     private func updateBarButtons(isNavigating: Bool, isMuted: Bool) {
+        if let lastBarButtonsState, lastBarButtonsState == (isNavigating, isMuted) {
+            return
+        }
+        lastBarButtonsState = (isNavigating, isMuted)
+        rootMapTemplate.automaticallyHidesNavigationBar = isNavigating
+
         if isNavigating {
-            rootMapTemplate.leadingNavigationBarButtons = []
+            let endButton = CPBarButton(title: "End") { [weak self] _ in
+                self?.endNavigation()
+            }
+            rootMapTemplate.leadingNavigationBarButtons = [endButton]
+
             let voiceTitle = isMuted ? "Voice Off" : "Voice On"
             let voiceButton = CPBarButton(title: voiceTitle) { [weak self] _ in
                 self?.navigationSession.activeNavigation?.toggleMute()
@@ -406,39 +426,79 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
     }
 
     func mapTemplateDidCancelNavigation(_ mapTemplate: CPMapTemplate) {
+        endNavigation()
+    }
+
+    private func endNavigation() {
+        autoRecenterTask?.cancel()
+        autoRecenterTask = nil
         activeCPNavigationSession?.cancelTrip()
         activeCPNavigationSession = nil
         currentCarPlayNavigationID = nil
         lastSyncedManeuverKey = ""
         shownArrivalBannerForID = nil
         navigationSession.stop()
+        mapController.setNavigating(false)
         mapController.showRoute(nil, fitBounds: false)
         mapController.clearSelection()
+        followsUserWhileBrowsing = true
+        updateMapButtons(isNavigating: false)
+        updateBarButtons(isNavigating: false, isMuted: true)
     }
 
     // MARK: - Pan & Zoom Delegate
 
     func mapTemplate(_ mapTemplate: CPMapTemplate, panWith direction: CPMapTemplate.PanDirection) {
-        followsUserWhileBrowsing = false
+        pauseFollowingOnUserInteraction()
         mapController.pan(in: direction)
     }
 
     func mapTemplateDidBeginPanGesture(_ mapTemplate: CPMapTemplate) {
-        followsUserWhileBrowsing = false
+        pauseFollowingOnUserInteraction()
     }
 
     func mapTemplate(_ mapTemplate: CPMapTemplate, didUpdatePanGestureWithTranslation translation: CGPoint, velocity: CGPoint) {
-        followsUserWhileBrowsing = false
+        pauseFollowingOnUserInteraction()
         mapController.pan(by: translation)
     }
 
+    func mapTemplate(_ mapTemplate: CPMapTemplate, didEndPanGestureWithVelocity velocity: CGPoint) {
+        if navigationSession.isNavigating {
+            pauseNavigationFollowingAndScheduleRecenter()
+        }
+    }
+
     func mapTemplate(_ mapTemplate: CPMapTemplate, didUpdateZoomGestureWithCenter center: CGPoint, scale: CGFloat, velocity: CGFloat) {
-        followsUserWhileBrowsing = false
+        pauseFollowingOnUserInteraction()
         mapController.zoom(by: scale)
     }
 
-    func mapTemplateWillDismissPanningInterface(_ mapTemplate: CPMapTemplate) {
-        isPanning = false
+    private func pauseFollowingOnUserInteraction() {
+        if navigationSession.isNavigating {
+            pauseNavigationFollowingAndScheduleRecenter()
+        } else {
+            followsUserWhileBrowsing = false
+        }
+    }
+
+    private func pauseNavigationFollowingAndScheduleRecenter() {
+        guard let nav = navigationSession.activeNavigation else { return }
+        nav.followsLocation = false
+        autoRecenterTask?.cancel()
+        autoRecenterTask = Task { @MainActor [weak self] in
+            do {
+                try await Task.sleep(for: Self.autoRecenterDelay)
+            } catch {
+                return
+            }
+            guard let self, !Task.isCancelled,
+                  let activeNav = self.navigationSession.activeNavigation,
+                  activeNav.id == nav.id else { return }
+            activeNav.recenter()
+            if let coord = activeNav.coordinate {
+                self.mapController.followNavigation(coordinate: coord, heading: activeNav.course, animated: true)
+            }
+        }
     }
 
     // MARK: - Navigation Observation Sync
@@ -482,12 +542,18 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
             _ = nav.errorMessage
             _ = nav.coordinate?.latitude
             _ = nav.coordinate?.longitude
+            _ = nav.course
+            _ = nav.followsLocation
             _ = nav.directions.route?.id
+            _ = nav.directions.hasRouteProgress
+            _ = nav.directions.routeProgressVersion
         }
     }
 
     private func syncStateToCarPlay() {
         guard let nav = navigationSession.activeNavigation else {
+            autoRecenterTask?.cancel()
+            autoRecenterTask = nil
             if currentCarPlayNavigationID != nil {
                 activeCPNavigationSession?.cancelTrip()
                 activeCPNavigationSession = nil
@@ -497,6 +563,8 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
                 mapController.showRoute(nil, fitBounds: false)
                 mapController.clearSelection()
             }
+            mapController.setNavigating(false)
+            updateMapButtons(isNavigating: false)
             updateBarButtons(isNavigating: false, isMuted: true)
             if let fix = locationService.fix {
                 if followsUserWhileBrowsing {
@@ -508,6 +576,8 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
             return
         }
 
+        mapController.setNavigating(true)
+        updateMapButtons(isNavigating: true)
         updateBarButtons(isNavigating: true, isMuted: nav.isMuted)
 
         if currentCarPlayNavigationID != nav.id {
@@ -526,11 +596,20 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
         }
 
         if let route = nav.directions.route {
-            mapController.showRoute(route, fitBounds: false, animated: false)
+            mapController.showRoute(
+                route,
+                completedPoints: nav.directions.completedRoutePoints,
+                remainingPoints: nav.directions.remainingRoutePoints,
+                hasProgress: nav.directions.hasRouteProgress,
+                fitBounds: false,
+                animated: false
+            )
         }
         if let coord = nav.coordinate {
             if nav.followsLocation {
-                mapController.locate(coord, zoom: 16, animated: true)
+                autoRecenterTask?.cancel()
+                autoRecenterTask = nil
+                mapController.followNavigation(coordinate: coord, heading: nav.course, animated: true)
             } else {
                 mapController.updateUserLocation(coord)
             }
@@ -597,7 +676,7 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
 
     private func presentArrivalAlert(for destination: Place) {
         let done = CPAlertAction(title: "End", style: .default) { [weak self] _ in
-            self?.navigationSession.stop()
+            self?.endNavigation()
         }
         let alert = CPNavigationAlert(
             titleVariants: ["Arrived at \(destination.name)"],

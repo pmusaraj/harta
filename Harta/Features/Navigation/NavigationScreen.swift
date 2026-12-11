@@ -9,6 +9,10 @@ struct NavigationScreen: View {
                   isShowingPlace: false, onSelect: { _ in }, isNavigating: true,
                   onPan: { model.followsLocation = false })
             .ignoresSafeArea()
+            .overlay(alignment: .leading) {
+                MapCredits()
+                    .padding(.leading, 2)
+            }
             .safeAreaInset(edge: .top) {
                 NavigationBannerView(model: model)
             }
