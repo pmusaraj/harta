@@ -62,33 +62,23 @@ struct MapScreen: View {
                         .padding()
                 } else {
                     GlassEffectContainer(spacing: 10) {
-                        VStack(spacing: 8) {
-                            ZStack {
-                                if !family.showingFamily, MapOverlay.chargers.isEnabled(in: overlays) {
-                                    checkAvailabilityButton
-                                }
-                                HStack(spacing: 10) {
-                                    if family.showingFamily, family.joined != nil {
-                                        Label(family.family.isReadOnly ? "Shared map · View only" : "Shared map · Can edit", systemImage: "person.2")
-                                            .font(.subheadline)
-                                            .padding(.horizontal, 12)
-                                            .padding(.vertical, 10)
-                                            .glassEffect(.regular, in: .capsule)
-                                    }
-                                    Spacer()
-                                    Button("Settings", systemImage: "gearshape", action: openSettings)
-                                        .labelStyle(.iconOnly)
-                                        .font(.body)
-                                        .foregroundStyle(.primary)
-                                        .frame(width: 44, height: 44)
-                                        .contentShape(.circle)
-                                        .glassEffect(.regular.interactive(), in: .circle)
-                                        .accessibilityIdentifier("map.settings")
-                                }
+                        HStack(spacing: 10) {
+                            if family.showingFamily, family.joined != nil {
+                                Label(family.family.isReadOnly ? "Shared map · View only" : "Shared map · Can edit", systemImage: "person.2")
+                                    .font(.subheadline)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 10)
+                                    .glassEffect(.regular, in: .capsule)
                             }
-                            if family.showingFamily, MapOverlay.chargers.isEnabled(in: overlays) {
-                                checkAvailabilityButton
-                            }
+                            Spacer()
+                            Button("Settings", systemImage: "gearshape", action: openSettings)
+                                .labelStyle(.iconOnly)
+                                .font(.body)
+                                .foregroundStyle(.primary)
+                                .frame(width: 44, height: 44)
+                                .contentShape(.circle)
+                                .glassEffect(.regular.interactive(), in: .circle)
+                                .accessibilityIdentifier("map.settings")
                         }
                         .buttonStyle(.plain)
                         .padding()
@@ -101,11 +91,18 @@ struct MapScreen: View {
             }
             .overlay(alignment: .bottom) {
                 if !searching {
-                    MapControls(isLocating: location.isLocating, onSaved: openSaved,
-                                onLocate: locateUser, onSearch: openSearch,
-                                onLayers: { sheet = .layers })
-                        .padding(.horizontal)
-                        .padding(.bottom, 2)
+                    MapControls(
+                        isLocating: location.isLocating,
+                        chargersActive: MapOverlay.chargers.isEnabled(in: overlays),
+                        isCheckingChargers: mapEV.isChecking,
+                        onChargers: toggleOrRefreshChargers,
+                        onSaved: openSaved,
+                        onLocate: locateUser,
+                        onSearch: openSearch,
+                        onLayers: { sheet = .layers }
+                    )
+                    .padding(.horizontal)
+                    .padding(.bottom, 2)
                 }
             }
             .overlay(alignment: .top) {
@@ -158,6 +155,7 @@ struct MapScreen: View {
                             .presentationDetents([.medium, .large])
                     }
                 }
+                .tint(HartaColors.accent)
                 .presentationBackgroundInteraction(.enabled)
             }
             .fullScreenCover(item: $presentedNavigation, onDismiss: handleNavigationDismiss) { navigation in
@@ -237,13 +235,15 @@ struct MapScreen: View {
             }
     }
 
-    @ViewBuilder
-    private var checkAvailabilityButton: some View {
-        CheckEVAvailabilityButton(
-            isChecking: mapEV.isChecking,
-            hasResults: !mapEV.stations.isEmpty
-        ) {
+    private func toggleOrRefreshChargers() {
+        if !MapOverlay.chargers.isEnabled(in: overlays) {
+            overlays |= MapOverlay.chargers.rawValue
             mapEV.checkArea(latitude: model.latitude, longitude: model.longitude, zoom: model.zoom)
+        } else if mapEV.shouldRefresh(for: model.latitude, longitude: model.longitude) {
+            mapEV.checkArea(latitude: model.latitude, longitude: model.longitude, zoom: model.zoom)
+        } else {
+            overlays &= ~MapOverlay.chargers.rawValue
+            mapEV.clear()
         }
     }
 

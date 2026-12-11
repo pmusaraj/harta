@@ -21,7 +21,7 @@ struct SearchPanel: View {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
-                TextField("Place or address", text: $model.query)
+                TextField("Search", text: $model.query)
                     .focused($focused)
                     .submitLabel(.search)
                     .autocorrectionDisabled()

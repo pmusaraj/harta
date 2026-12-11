@@ -142,7 +142,7 @@ final class MapFlowTests: XCTestCase {
                 }
             }
         }
-        for key in ["chargers", "toilets", "parking", "cycling", "transit", "essentials"] {
+        for key in ["chargers", "parking", "cycling", "transit", "essentials"] {
             let toggle = app.switches["layers.\(key)"]
             scrollTo(toggle, in: app)
             XCTAssertTrue(toggle.waitForExistence(timeout: 5))
@@ -154,11 +154,11 @@ final class MapFlowTests: XCTestCase {
         layersScreenshot.lifetime = .keepAlways
         add(layersScreenshot)
         app.buttons["Done"].tap()
-        XCTAssertEqual(app.buttons["map.layers"].value as? String, "6 enabled")
+        XCTAssertEqual(app.buttons["map.layers"].value as? String, "5 enabled")
         app.terminate()
         app.launch()
         XCTAssertTrue(app.buttons["map.layers"].waitForExistence(timeout: 15))
-        XCTAssertEqual(app.buttons["map.layers"].value as? String, "6 enabled")
+        XCTAssertEqual(app.buttons["map.layers"].value as? String, "5 enabled")
         app.buttons["map.settings"].tap()
         let quiet = app.buttons["settings.style.quiet"]
         scrollTo(quiet, in: app)

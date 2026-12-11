@@ -6,7 +6,7 @@ struct MapSearchBar: View {
     var body: some View {
         Button(action: action) {
             Label {
-                Text("Search places")
+                Text("Search")
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             } icon: {
@@ -20,7 +20,7 @@ struct MapSearchBar: View {
         }
         .buttonStyle(.plain)
         .glassEffect(.regular.interactive(), in: .capsule)
-        .accessibilityLabel("Search places")
+        .accessibilityLabel("Search")
         .accessibilityIdentifier("map.search")
     }
 }

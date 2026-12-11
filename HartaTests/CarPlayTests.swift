@@ -1,6 +1,7 @@
 import CarPlay
 import Foundation
 import Testing
+import UIKit
 @testable import Harta
 
 @Suite(.serialized)
@@ -129,5 +130,57 @@ struct CarPlayTests {
         session.stop()
         #expect(!session.isNavigating)
         #expect(session.activeNavigation == nil)
+    }
+
+    @Test func rendersDistinctAvailabilityStatusIconsForCarPlayChargers() throws {
+        let place = Place(id: "ev-icon", name: "Station", address: "", latitude: 45.5, longitude: -73.5)
+        let stations = [
+            EVStationAvailability(
+                id: "s-avail",
+                place: place,
+                networkName: nil,
+                distanceMeters: 100,
+                connectors: [EVConnectorStatus(id: "c", type: "CCS", powerKW: 150, available: 2, occupied: 2, reserved: 0, outOfService: 0, unknown: 0, total: 4)],
+                updatedAt: .now,
+                hasLiveStatus: true
+            ),
+            EVStationAvailability(
+                id: "s-occ",
+                place: place,
+                networkName: nil,
+                distanceMeters: 200,
+                connectors: [EVConnectorStatus(id: "c", type: "CCS", powerKW: 150, available: 0, occupied: 4, reserved: 0, outOfService: 0, unknown: 0, total: 4)],
+                updatedAt: .now,
+                hasLiveStatus: true
+            ),
+            EVStationAvailability(
+                id: "s-oos",
+                place: place,
+                networkName: nil,
+                distanceMeters: 300,
+                connectors: [EVConnectorStatus(id: "c", type: "CCS", powerKW: 150, available: 0, occupied: 0, reserved: 0, outOfService: 4, unknown: 0, total: 4)],
+                updatedAt: .now,
+                hasLiveStatus: true
+            ),
+            EVStationAvailability(
+                id: "s-unk",
+                place: place,
+                networkName: nil,
+                distanceMeters: 400,
+                connectors: [],
+                updatedAt: .now,
+                hasLiveStatus: false
+            ),
+        ]
+
+        var pngs: Set<Data> = []
+        for station in stations {
+            let image = CarPlayNavigationFormatting.evStationStatusImage(for: station)
+            #expect(image.size == CGSize(width: 34, height: 34))
+            #expect(image.renderingMode == .alwaysOriginal)
+            #expect(image.cgImage != nil)
+            pngs.insert(try #require(image.pngData()))
+        }
+        #expect(pngs.count == 4)
     }
 }

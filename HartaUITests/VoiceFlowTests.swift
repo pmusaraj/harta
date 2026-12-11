@@ -20,7 +20,7 @@ final class VoiceFlowTests: XCTestCase {
         XCTAssertTrue(error.label.contains("microphone access"))
         XCTAssertTrue(microphone.isEnabled)
         let input = app.textFields["search.input"]
-        XCTAssertEqual(input.value as? String, "Place or address")
+        XCTAssertEqual(input.value as? String, "Search")
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = "Voice search microphone recovery"
         screenshot.lifetime = .keepAlways

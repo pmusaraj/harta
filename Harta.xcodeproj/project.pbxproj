@@ -150,7 +150,6 @@
 		EE00C8E89A8B69306FFBB642 /* harta-explore-dark.json in Resources */ = {isa = PBXBuildFile; fileRef = 5B5CA8351B6DC9BFD42E2D14 /* harta-explore-dark.json */; };
 		EE6FF78700E30CDF3D2BBDBD /* ControlledRouteService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D08B71AB5DD7E99575C7BCC9 /* ControlledRouteService.swift */; };
 		F1B79A7611B59974D36C6638 /* ControlledSearchService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B25502E4516735E62DDBE95D /* ControlledSearchService.swift */; };
-		F2999C83367455450D5E9E78 /* CheckEVAvailabilityButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62F2BE98BC3A82A79D6D0B81 /* CheckEVAvailabilityButton.swift */; };
 		F2B680D2F7E49439B6128289 /* FamilyMapReference.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE4BA1290955E9AFC5D83F1C /* FamilyMapReference.swift */; };
 		F32A38F271ED27756C888922 /* FamilyMapSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDD95998B9BE4D4DD1C4D62F /* FamilyMapSettings.swift */; };
 		F35694DB2C7241B23E44AFBD /* StadiaTestURLProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D16AE088E30542EAE2BE829 /* StadiaTestURLProtocol.swift */; };
@@ -244,7 +243,6 @@
 		5FDAFA38AA6C77DA3468C4F2 /* DarkMatterLicense.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = DarkMatterLicense.txt; sourceTree = "<group>"; };
 		61779403F43C977C1CB6CFB9 /* SharedMapEditingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedMapEditingTests.swift; sourceTree = "<group>"; };
 		61D41AF2C1760AF639861E3A /* SavedPlaceIconPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedPlaceIconPicker.swift; sourceTree = "<group>"; };
-		62F2BE98BC3A82A79D6D0B81 /* CheckEVAvailabilityButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CheckEVAvailabilityButton.swift; sourceTree = "<group>"; };
 		6886931E6F8B56089B7F38E8 /* TestResources.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestResources.swift; sourceTree = "<group>"; };
 		69328D209EEB5911932B1808 /* EVAvailabilityProviding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EVAvailabilityProviding.swift; sourceTree = "<group>"; };
 		69B2DB244917B5AB6BADFE2C /* MapCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapCoordinator.swift; sourceTree = "<group>"; };
@@ -505,7 +503,6 @@
 		8EAAF5927148A0F3BC7C4BF8 /* EV */ = {
 			isa = PBXGroup;
 			children = (
-				62F2BE98BC3A82A79D6D0B81 /* CheckEVAvailabilityButton.swift */,
 				3CA07D1E48BCC329E11C41B2 /* EVAvailabilityCard.swift */,
 				933FDC409EDB00471143BDF2 /* EVAvailabilityModel.swift */,
 				4B4AA57DB2377EF1C6DBF677 /* EVStatusBadge.swift */,
@@ -892,7 +889,6 @@
 				DE09CE547BE4D036FEEDB954 /* CarPlayNavigationFormatting.swift in Sources */,
 				687D6935A096B9E73D1ABC8B /* CarPlaySceneDelegate.swift in Sources */,
 				BE66F9D735B888D63EDA201D /* CarPlayTemplateCoordinator.swift in Sources */,
-				F2999C83367455450D5E9E78 /* CheckEVAvailabilityButton.swift in Sources */,
 				6EA4760B00742DEEBDC9B53F /* CloudKitEnvironment.swift in Sources */,
 				21B56B1E1B8997A0A79CEDB7 /* CloudSharePresentation.swift in Sources */,
 				C3BC4EEFC9DB7BB89B515C35 /* CloudSharingSheet.swift in Sources */,
@@ -1056,6 +1052,7 @@
 			baseConfigurationReference = F9480EAF82B8AF2033D70997 /* Stadia.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Harta/Resources/Harta.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				INFOPLIST_FILE = Harta/Resources/Info.plist;
@@ -1112,6 +1109,7 @@
 			baseConfigurationReference = F9480EAF82B8AF2033D70997 /* Stadia.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Harta/Resources/Harta.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				INFOPLIST_FILE = Harta/Resources/Info.plist;

@@ -10,6 +10,21 @@ struct EVStationAvailability: Identifiable, Equatable, Sendable {
     let updatedAt: Date
     let hasLiveStatus: Bool
 
+    enum AvailabilityStatus: Equatable, Sendable {
+        case available
+        case occupied
+        case outOfService
+        case unknown
+    }
+
+    var availabilityStatus: AvailabilityStatus {
+        guard hasLiveStatus, totalCount > 0 else { return .unknown }
+        if availableCount > 0 { return .available }
+        if outOfServiceCount >= totalCount { return .outOfService }
+        if occupiedCount > 0 || reservedCount > 0 { return .occupied }
+        return .unknown
+    }
+
     var totalCount: Int {
         connectors.reduce(0) { $0 + $1.total }
     }

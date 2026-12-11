@@ -494,6 +494,47 @@ struct TomTomEVAvailabilityTests {
         #expect(!model.isChecking)
     }
 
+    @MainActor
+    @Test func classifiesStationAvailabilityStatusAndRefreshDistance() async {
+        let place = Place(id: "tomtom-ev:1", name: "Station", address: "", latitude: 45.50, longitude: -73.57)
+        let available = EVStationAvailability(
+            id: "1", place: place, networkName: nil, distanceMeters: 100,
+            connectors: [EVConnectorStatus(id: "c1", type: "CCS2", powerKW: 150, available: 1, occupied: 1, reserved: 0, outOfService: 0, unknown: 0, total: 2)],
+            updatedAt: .now, hasLiveStatus: true
+        )
+        let occupied = EVStationAvailability(
+            id: "2", place: place, networkName: nil, distanceMeters: 100,
+            connectors: [EVConnectorStatus(id: "c1", type: "CCS2", powerKW: 150, available: 0, occupied: 1, reserved: 1, outOfService: 0, unknown: 0, total: 2)],
+            updatedAt: .now, hasLiveStatus: true
+        )
+        let outOfService = EVStationAvailability(
+            id: "3", place: place, networkName: nil, distanceMeters: 100,
+            connectors: [EVConnectorStatus(id: "c1", type: "CCS2", powerKW: 150, available: 0, occupied: 0, reserved: 0, outOfService: 2, unknown: 0, total: 2)],
+            updatedAt: .now, hasLiveStatus: true
+        )
+        let unknown = EVStationAvailability(
+            id: "4", place: place, networkName: nil, distanceMeters: 100,
+            connectors: [], updatedAt: .now, hasLiveStatus: false
+        )
+
+        #expect(available.availabilityStatus == .available)
+        #expect(occupied.availabilityStatus == .occupied)
+        #expect(outOfService.availabilityStatus == .outOfService)
+        #expect(unknown.availabilityStatus == .unknown)
+
+        let model = MapEVAvailabilityModel(service: MockEVAvailabilityService(nearbyResult: .success([available])))
+        #expect(model.shouldRefresh(for: 45.50, longitude: -73.57))
+
+        model.checkArea(latitude: 45.50, longitude: -73.57, zoom: 14)
+        try? await Task.sleep(for: .milliseconds(50))
+
+        #expect(!model.shouldRefresh(for: 45.5005, longitude: -73.5705))
+        #expect(model.shouldRefresh(for: 45.505, longitude: -73.570))
+
+        model.clear()
+        #expect(model.shouldRefresh(for: 45.50, longitude: -73.57))
+    }
+
     // MARK: - Helpers
 
     private func makeTestSession() -> URLSession {

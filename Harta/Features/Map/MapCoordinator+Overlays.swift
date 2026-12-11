@@ -26,7 +26,6 @@ extension MapCoordinator {
         for overlay in MapOverlay.allCases where overlay != .cycling && overlay != .transit && overlay != .essentials {
             let color: UIColor = switch overlay {
             case .chargers: uncheckedChargerColor
-            case .toilets: HartaColors.overlayPetrol(dark: dark)
             case .parking: HartaColors.overlayBlue(dark: dark)
             default: HartaColors.overlayPetrol(dark: dark)
             }
@@ -37,7 +36,17 @@ extension MapCoordinator {
             color: HartaColors.overlayGreen(dark: dark),
             dark: dark
         )
-        images[Self.liveEVUnavailableImage] = renderMarker(
+        images[Self.liveEVOccupiedImage] = renderMarker(
+            symbol: MapOverlay.chargers.symbol,
+            color: HartaColors.overlayOchre(dark: dark),
+            dark: dark
+        )
+        images[Self.liveEVOutOfServiceImage] = renderMarker(
+            symbol: "ev.charger.slash.fill",
+            color: HartaColors.overlayRed(dark: dark),
+            dark: dark
+        )
+        images[Self.liveEVUnknownImage] = renderMarker(
             symbol: MapOverlay.chargers.symbol,
             color: uncheckedChargerColor,
             dark: dark

@@ -20,8 +20,15 @@ struct MapLayersSheet: View {
                         .disabled(MapOverlay.enabledCount(in: selection) == 0)
                 }
                 Section {
-                    Button("Find live chargers nearby", systemImage: "bolt.car.fill", action: onFindLiveChargers)
-                        .accessibilityIdentifier("layers.liveChargers")
+                    Button(action: onFindLiveChargers) {
+                        Label {
+                            Text("Find live chargers nearby")
+                        } icon: {
+                            Image(systemName: "ev.charger.fill")
+                                .foregroundStyle(HartaColors.accent)
+                        }
+                    }
+                    .accessibilityIdentifier("layers.liveChargers")
                 } footer: {
                     Text("Checks live EV charger availability around your location or map center via TomTom.")
                 }
@@ -34,5 +41,6 @@ struct MapLayersSheet: View {
                 }
             }
         }
+        .tint(HartaColors.accent)
     }
 }

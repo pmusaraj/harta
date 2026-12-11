@@ -44,6 +44,11 @@ enum HartaColors {
     static let evOccupied = Color(uiColor: dynamic(light: 0xB45309, dark: 0xFBBF24))
     static let evOutOfService = Color(uiColor: dynamic(light: 0xC81E1E, dark: 0xF87171))
 
+    static let evBadgeAvailable = rgb(0x1E8F5B)
+    static let evBadgeOccupied = rgb(0xD97706)
+    static let evBadgeOutOfService = rgb(0xDC2626)
+    static let evBadgeUnknown = rgb(0x6D7684)
+
     // MARK: - Map Routes
 
     static func routeCasing(dark: Bool) -> UIColor {
@@ -84,7 +89,7 @@ enum HartaColors {
         rgb(dark ? 0xF2A04A : 0xC96E18)
     }
 
-    // MARK: - Map Labels
-
-    static let evAvailableLabelLight = rgb(0x1E8F5B)
+    static func overlayRed(dark: Bool) -> UIColor {
+        rgb(dark ? 0xF87171 : 0xC81E1E)
+    }
 }

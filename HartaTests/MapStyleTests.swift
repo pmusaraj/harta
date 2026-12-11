@@ -47,7 +47,12 @@ struct MapStyleTests {
                     if overlay != .cycling && overlay != .transit && overlay != .essentials {
                         #expect(layout["icon-image"] as? String == overlay.layerIdentifier)
                     }
+                    if overlay == .chargers {
+                        #expect(layout["text-field"] == nil)
+                        #expect(layer["paint"] == nil)
+                    }
                 }
+                #expect(!layers.contains { ($0["id"] as? String) == "harta-overlay-toilets" })
             }
         }
     }
@@ -59,11 +64,12 @@ struct MapStyleTests {
             selection |= overlay.rawValue
             #expect(overlay.isEnabled(in: selection))
         }
-        #expect(MapOverlay.enabledCount(in: selection) == 6)
+        #expect(MapOverlay.enabledCount(in: selection) == 5)
         selection &= ~MapOverlay.chargers.rawValue
         #expect(!MapOverlay.chargers.isEnabled(in: selection))
-        #expect(MapOverlay.toilets.isEnabled(in: selection))
-        #expect(MapOverlay.enabledCount(in: selection) == 5)
+        #expect(MapOverlay.parking.isEnabled(in: selection))
+        #expect(MapOverlay.enabledCount(in: selection) == 4)
+        #expect(MapOverlay.enabledCount(in: 2) == 0)
     }
 
 }

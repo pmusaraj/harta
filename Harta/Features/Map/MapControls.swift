@@ -2,6 +2,9 @@ import SwiftUI
 
 struct MapControls: View {
     let isLocating: Bool
+    let chargersActive: Bool
+    let isCheckingChargers: Bool
+    let onChargers: () -> Void
     let onSaved: () -> Void
     let onLocate: () -> Void
     let onSearch: () -> Void
@@ -13,6 +16,28 @@ struct MapControls: View {
 
         GlassEffectContainer(spacing: 10) {
             VStack(alignment: .trailing, spacing: 10) {
+                Button(action: onChargers) {
+                    Group {
+                        if isCheckingChargers {
+                            ProgressView()
+                                .controlSize(.small)
+                                .accessibilityLabel("Finding nearby EV chargers")
+                        } else {
+                            Label(
+                                chargersActive ? "EV chargers" : "Show nearby EV chargers",
+                                systemImage: "ev.charger.fill"
+                            )
+                            .labelStyle(.iconOnly)
+                            .foregroundStyle(chargersActive ? HartaColors.evAvailable : .primary)
+                        }
+                    }
+                    .frame(width: 46, height: 46)
+                    .contentShape(.circle)
+                }
+                .glassEffect(.regular.interactive(), in: .circle)
+                .disabled(isCheckingChargers)
+                .accessibilityIdentifier("map.chargers")
+
                 VStack(spacing: 0) {
                     Button(action: onLayers) {
                         Label("Layers", systemImage: "square.3.layers.3d")
@@ -47,10 +72,25 @@ struct MapControls: View {
                     .accessibilityIdentifier("map.locate")
                 }
                 .glassEffect(.regular.interactive(), in: .capsule)
+                .overlay(alignment: .topTrailing) {
+                    if enabledCount > 0 {
+                        Text(enabledCount.formatted())
+                            .font(.caption.bold())
+                            .monospacedDigit()
+                            .foregroundStyle(HartaColors.accentBadgeForeground)
+                            .padding(.horizontal, 5)
+                            .frame(minWidth: 20, minHeight: 20)
+                            .background(HartaColors.accent, in: .capsule)
+                            .overlay {
+                                Capsule().strokeBorder(.background, lineWidth: 1.5)
+                            }
+                            .offset(x: 4, y: -4)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                }
 
                 HStack(spacing: 10) {
-                    MapSearchBar(action: onSearch)
-
                     Button(action: onSaved) {
                         Label {
                             Text("Saved")
@@ -67,24 +107,9 @@ struct MapControls: View {
                     .glassEffect(.regular.interactive(), in: .capsule)
                     .accessibilityLabel("Saved")
                     .accessibilityIdentifier("map.saved")
+
+                    MapSearchBar(action: onSearch)
                 }
-            }
-        }
-        .overlay(alignment: .topTrailing) {
-            if enabledCount > 0 {
-                Text(enabledCount.formatted())
-                    .font(.caption.bold())
-                    .monospacedDigit()
-                    .foregroundStyle(HartaColors.accentBadgeForeground)
-                    .padding(.horizontal, 5)
-                    .frame(minWidth: 20, minHeight: 20)
-                    .background(HartaColors.accent, in: .capsule)
-                    .overlay {
-                        Capsule().strokeBorder(.background, lineWidth: 1.5)
-                    }
-                    .offset(x: 4, y: -4)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
             }
         }
         .buttonStyle(.plain)

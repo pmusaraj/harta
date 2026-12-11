@@ -111,4 +111,38 @@ enum CarPlayNavigationFormatting {
         }
         return parts.joined(separator: " · ")
     }
+
+    static func evStationStatusImage(for station: EVStationAvailability) -> UIImage {
+        let (color, symbolName): (UIColor, String) = switch station.availabilityStatus {
+        case .available:
+            (HartaColors.evBadgeAvailable, "ev.charger.fill")
+        case .occupied:
+            (HartaColors.evBadgeOccupied, "clock.fill")
+        case .outOfService:
+            (HartaColors.evBadgeOutOfService, "ev.charger.slash.fill")
+        case .unknown:
+            (HartaColors.evBadgeUnknown, "ev.charger")
+        }
+
+        let size = CGSize(width: 34, height: 34)
+        let image = UIGraphicsImageRenderer(size: size).image { _ in
+            color.setFill()
+            UIBezierPath(ovalIn: CGRect(origin: .zero, size: size).insetBy(dx: 1, dy: 1)).fill()
+
+            let config = UIImage.SymbolConfiguration(pointSize: 16, weight: .semibold)
+            if let icon = UIImage(systemName: symbolName, withConfiguration: config)?
+                .withTintColor(.white, renderingMode: .alwaysOriginal) {
+                let targetMax: CGFloat = 20
+                let scale = min(1, targetMax / max(icon.size.width, icon.size.height))
+                let iconSize = CGSize(width: icon.size.width * scale, height: icon.size.height * scale)
+                icon.draw(in: CGRect(
+                    x: (size.width - iconSize.width) / 2,
+                    y: (size.height - iconSize.height) / 2,
+                    width: iconSize.width,
+                    height: iconSize.height
+                ))
+            }
+        }
+        return image.withRenderingMode(.alwaysOriginal)
+    }
 }

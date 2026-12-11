@@ -3,11 +3,30 @@ import UIKit
 
 extension MapCoordinator {
     static let liveEVAvailableImage = "harta-ev-available"
-    static let liveEVUnavailableImage = "harta-ev-unavailable"
-    static let liveEVUnavailableSourceID = "harta-live-ev-unavailable-source"
-    static let liveEVUnavailableLayerID = "harta-live-ev-unavailable-layer"
+    static let liveEVOccupiedImage = "harta-ev-occupied"
+    static let liveEVOutOfServiceImage = "harta-ev-out-of-service"
+    static let liveEVUnknownImage = "harta-ev-unknown"
+
+    static let liveEVUnknownSourceID = "harta-live-ev-unknown-source"
+    static let liveEVUnknownLayerID = "harta-live-ev-unknown-layer"
+    static let liveEVOutOfServiceSourceID = "harta-live-ev-out-of-service-source"
+    static let liveEVOutOfServiceLayerID = "harta-live-ev-out-of-service-layer"
+    static let liveEVOccupiedSourceID = "harta-live-ev-occupied-source"
+    static let liveEVOccupiedLayerID = "harta-live-ev-occupied-layer"
     static let liveEVAvailableSourceID = "harta-live-ev-available-source"
     static let liveEVAvailableLayerID = "harta-live-ev-available-layer"
+
+    private static let liveEVLayerSpecs: [(
+        status: EVStationAvailability.AvailabilityStatus,
+        sourceID: String,
+        layerID: String,
+        imageName: String
+    )] = [
+        (.unknown, liveEVUnknownSourceID, liveEVUnknownLayerID, liveEVUnknownImage),
+        (.outOfService, liveEVOutOfServiceSourceID, liveEVOutOfServiceLayerID, liveEVOutOfServiceImage),
+        (.occupied, liveEVOccupiedSourceID, liveEVOccupiedLayerID, liveEVOccupiedImage),
+        (.available, liveEVAvailableSourceID, liveEVAvailableLayerID, liveEVAvailableImage),
+    ]
 
     func updateLiveEVChargers(on map: MLNMapView, stations: [EVStationAvailability], isDark: Bool) {
         liveEVStations = stations
@@ -29,40 +48,32 @@ extension MapCoordinator {
         lastLiveEVSignature = signature
 
         guard chargersVisible, !stations.isEmpty else {
-            removeLiveEVLayer(id: Self.liveEVAvailableLayerID, sourceID: Self.liveEVAvailableSourceID, from: style)
-            removeLiveEVLayer(id: Self.liveEVUnavailableLayerID, sourceID: Self.liveEVUnavailableSourceID, from: style)
+            for spec in Self.liveEVLayerSpecs {
+                removeLiveEVLayer(id: spec.layerID, sourceID: spec.sourceID, from: style)
+            }
             return
         }
 
-        let available = stations.filter { $0.hasLiveStatus && $0.availableCount > 0 }
-        let unavailable = stations.filter { !$0.hasLiveStatus || $0.availableCount == 0 }
-
-        // Add unavailable layer before available layer so green pins always render on top.
-        upsertLiveEVLayer(
-            stations: unavailable,
-            sourceID: Self.liveEVUnavailableSourceID,
-            layerID: Self.liveEVUnavailableLayerID,
-            imageName: Self.liveEVUnavailableImage,
-            available: false,
-            isDark: isDark,
-            in: style
-        )
-        upsertLiveEVLayer(
-            stations: available,
-            sourceID: Self.liveEVAvailableSourceID,
-            layerID: Self.liveEVAvailableLayerID,
-            imageName: Self.liveEVAvailableImage,
-            available: true,
-            isDark: isDark,
-            in: style
-        )
+        let grouped = Dictionary(grouping: stations, by: \.availabilityStatus)
+        // Render in ascending priority so green available pins always sit on top.
+        for (index, spec) in Self.liveEVLayerSpecs.enumerated() {
+            let higherLayerIDs = Self.liveEVLayerSpecs[(index + 1)...].map(\.layerID)
+            upsertLiveEVLayer(
+                stations: grouped[spec.status] ?? [],
+                sourceID: spec.sourceID,
+                layerID: spec.layerID,
+                imageName: spec.imageName,
+                higherLayerIDs: higherLayerIDs,
+                in: style
+            )
+        }
     }
 
     func liveEVStation(at point: CGPoint, on map: MLNMapView) -> EVStationAvailability? {
         guard MapOverlay.chargers.isEnabled(in: overlaySelection) else { return nil }
         let area = CGRect(x: point.x - 22, y: point.y - 22, width: 44, height: 44)
-        for layerID in [Self.liveEVAvailableLayerID, Self.liveEVUnavailableLayerID] {
-            let features = map.visibleFeatures(in: area, styleLayerIdentifiers: [layerID])
+        for spec in Self.liveEVLayerSpecs.reversed() {
+            let features = map.visibleFeatures(in: area, styleLayerIdentifiers: [spec.layerID])
             if let feature = features.compactMap({ $0 as? MLNPointFeature }).min(by: {
                 let a = map.convert($0.coordinate, toPointTo: map)
                 let b = map.convert($1.coordinate, toPointTo: map)
@@ -83,8 +94,7 @@ extension MapCoordinator {
         sourceID: String,
         layerID: String,
         imageName: String,
-        available: Bool,
-        isDark: Bool,
+        higherLayerIDs: [String],
         in style: MLNStyle
     ) {
         guard !stations.isEmpty else {
@@ -95,10 +105,7 @@ extension MapCoordinator {
         let features: [MLNPointFeature] = stations.map { station in
             let feature = MLNPointFeature()
             feature.coordinate = station.place.coordinate
-            feature.attributes = [
-                "id": station.id,
-                "name": station.place.name,
-            ]
+            feature.attributes = ["id": station.id]
             return feature
         }
         let collection = MLNShapeCollectionFeature(shapes: features)
@@ -112,41 +119,18 @@ extension MapCoordinator {
             style.addSource(source)
         }
 
-        let layer: MLNSymbolStyleLayer
-        if let existingLayer = style.layer(withIdentifier: layerID) as? MLNSymbolStyleLayer {
-            layer = existingLayer
-        } else {
-            layer = MLNSymbolStyleLayer(identifier: layerID, source: source)
+        if style.layer(withIdentifier: layerID) == nil {
+            let layer = MLNSymbolStyleLayer(identifier: layerID, source: source)
             layer.iconImageName = NSExpression(forConstantValue: imageName)
             layer.iconScale = NSExpression(forConstantValue: 1.0)
             layer.iconAllowsOverlap = NSExpression(forConstantValue: true)
             layer.iconIgnoresPlacement = NSExpression(forConstantValue: true)
-            layer.text = NSExpression(forKeyPath: "name")
-            layer.textFontNames = NSExpression(forConstantValue: ["Noto Sans Regular"])
-            layer.textFontSize = NSExpression(forConstantValue: 12)
-            layer.textAnchor = NSExpression(forConstantValue: "top")
-            layer.textOffset = NSExpression(forConstantValue: NSValue(cgVector: CGVector(dx: 0, dy: 1.2)))
-            layer.maximumTextWidth = NSExpression(forConstantValue: 10)
-            layer.textOptional = NSExpression(forConstantValue: true)
-            layer.textHaloWidth = NSExpression(forConstantValue: 2)
-            style.addLayer(layer)
+            if let sibling = higherLayerIDs.lazy.compactMap({ style.layer(withIdentifier: $0) }).first {
+                style.insertLayer(layer, below: sibling)
+            } else {
+                style.addLayer(layer)
+            }
         }
-
-        let textColor: UIColor = if available {
-            isDark
-                ? UIColor(red: 0xF0 / 255.0, green: 0xF2 / 255.0, blue: 0xF4 / 255.0, alpha: 1)
-                : HartaColors.evAvailableLabelLight
-        } else {
-            isDark
-                ? UIColor(red: 0x9C / 255.0, green: 0xA3 / 255.0, blue: 0xAF / 255.0, alpha: 1)
-                : UIColor(red: 0x6B / 255.0, green: 0x72 / 255.0, blue: 0x80 / 255.0, alpha: 1)
-        }
-        let haloColor: UIColor = isDark
-            ? UIColor(red: 0x17 / 255.0, green: 0x1B / 255.0, blue: 0x20 / 255.0, alpha: 1)
-            : .white
-
-        layer.textColor = NSExpression(forConstantValue: textColor)
-        layer.textHaloColor = NSExpression(forConstantValue: haloColor)
     }
 
     private func removeLiveEVLayer(id layerID: String, sourceID: String, from style: MLNStyle) {
@@ -164,7 +148,7 @@ extension MapCoordinator {
         stations: [EVStationAvailability]
     ) -> String {
         guard visible else { return "hidden" }
-        let items = stations.map { "\($0.id):\($0.hasLiveStatus && $0.availableCount > 0)" }
+        let items = stations.map { "\($0.id):\($0.availabilityStatus)" }
         return "\(isDark)|\(items.joined(separator: ","))"
     }
 }

@@ -31,7 +31,7 @@ struct NearbyChargersSheet: View {
                 case .loaded(let stations) where stations.isEmpty:
                     ContentUnavailableView(
                         "No Chargers Found Nearby",
-                        systemImage: "bolt.car",
+                        systemImage: "ev.charger",
                         description: Text("Try zooming or moving the map to another area, then refresh.")
                     )
                 case .loaded(let stations):

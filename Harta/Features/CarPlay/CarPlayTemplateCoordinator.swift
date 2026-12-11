@@ -149,7 +149,7 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
         let savedButton = CPBarButton(title: "Saved") { [weak self] _ in
             self?.presentSavedPlaces()
         }
-        let chargersButton = CPBarButton(title: "Chargers") { [weak self] _ in
+        let chargersButton = CPBarButton(image: symbolImage("ev.charger.fill") ?? UIImage()) { [weak self] _ in
             self?.presentNearbyChargers()
         }
         let searchButton = CPBarButton(image: symbolImage("magnifyingglass") ?? UIImage()) { [weak self] _ in
@@ -224,7 +224,8 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
                     items = stations.map { station in
                         let item = CPListItem(
                             text: station.place.name,
-                            detailText: CarPlayNavigationFormatting.evStationSubtitle(for: station)
+                            detailText: CarPlayNavigationFormatting.evStationSubtitle(for: station),
+                            image: CarPlayNavigationFormatting.evStationStatusImage(for: station)
                         )
                         item.accessoryType = .disclosureIndicator
                         item.handler = { [weak self] _, completion in

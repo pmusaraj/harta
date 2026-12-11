@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 
 /// Manages on-demand live EV availability lookups for stations visible on the map.
@@ -6,6 +7,7 @@ final class MapEVAvailabilityModel {
     private(set) var stations: [EVStationAvailability] = []
     private(set) var isChecking = false
     private(set) var errorMessage: String?
+    private(set) var lastCheckedCoordinate: CLLocationCoordinate2D?
 
     private let service: any EVAvailabilityProviding
     @ObservationIgnored private var checkTask: Task<Void, Never>?
@@ -45,6 +47,7 @@ final class MapEVAvailabilityModel {
                 )
                 guard !Task.isCancelled else { return }
                 recordAll(loaded)
+                lastCheckedCoordinate = CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
                 isChecking = false
             } catch is CancellationError {
                 isChecking = false
@@ -75,11 +78,19 @@ final class MapEVAvailabilityModel {
         stations = merged
     }
 
+    func shouldRefresh(for latitude: Double, longitude: Double, thresholdMeters: Double = 300) -> Bool {
+        guard !stations.isEmpty, let lastCheckedCoordinate else { return true }
+        let current = CLLocation(latitude: latitude, longitude: longitude)
+        let previous = CLLocation(latitude: lastCheckedCoordinate.latitude, longitude: lastCheckedCoordinate.longitude)
+        return current.distance(from: previous) > thresholdMeters
+    }
+
     func clear() {
         checkTask?.cancel()
         checkTask = nil
         isChecking = false
         errorMessage = nil
         stations = []
+        lastCheckedCoordinate = nil
     }
 }

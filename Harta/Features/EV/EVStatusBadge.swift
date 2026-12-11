@@ -5,19 +5,16 @@ struct EVStatusBadge: View {
     let station: EVStationAvailability
 
     private var presentation: (symbol: String, color: Color) {
-        guard station.hasLiveStatus, station.totalCount > 0 else {
-            return ("info.circle", .secondary)
-        }
-        if station.availableCount > 0 {
+        switch station.availabilityStatus {
+        case .available:
             return ("checkmark.circle.fill", HartaColors.evAvailable)
-        }
-        if station.outOfServiceCount >= station.totalCount {
-            return ("xmark.octagon.fill", HartaColors.evOutOfService)
-        }
-        if station.occupiedCount > 0 || station.reservedCount > 0 {
+        case .occupied:
             return ("clock.fill", HartaColors.evOccupied)
+        case .outOfService:
+            return ("xmark.octagon.fill", HartaColors.evOutOfService)
+        case .unknown:
+            return (station.hasLiveStatus && station.totalCount > 0 ? "questionmark.circle" : "info.circle", .secondary)
         }
-        return ("questionmark.circle", .secondary)
     }
 
     var body: some View {
