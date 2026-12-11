@@ -15,7 +15,7 @@ enum SpeechEngine: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .apple: "Apple Speech"
         case .parakeet: "Parakeet"
-        case .cohere: "Cohere Transcribe Nano"
+        case .cohere: "Cohere Transcribe 2 Nano"
         }
     }
 
