@@ -10,6 +10,7 @@ struct MapScreen: View {
     @State private var search = SearchModel()
     @State private var recents = RecentPlacesStore()
     @State private var searching = false
+    @State private var startVoiceOnSearch = false
     @State private var navigationSession = NavigationSession.shared
     @State private var presentedNavigation: NavigationModel?
     @State private var placeDetent: PresentationDetent = .height(320)
@@ -57,8 +58,13 @@ struct MapScreen: View {
                 if searching {
                     SearchPanel(model: search, store: saved, recents: recents,
                                 latitude: model.latitude, longitude: model.longitude,
-                                onSelect: selectFromSearch, onClose: { searching = false },
-                                location: location, onDirections: selectVoiceDirections)
+                                onSelect: selectFromSearch,
+                                onClose: {
+                                    startVoiceOnSearch = false
+                                    searching = false
+                                },
+                                location: location, onDirections: selectVoiceDirections,
+                                autoStartVoice: startVoiceOnSearch)
                         .padding()
                 } else {
                     GlassEffectContainer(spacing: 10) {
@@ -99,6 +105,7 @@ struct MapScreen: View {
                         onSaved: openSaved,
                         onLocate: locateUser,
                         onSearch: openSearch,
+                        onVoiceSearch: openVoiceSearch,
                         onLayers: { sheet = .layers }
                     )
                     .padding(.horizontal)
@@ -259,9 +266,18 @@ struct MapScreen: View {
 
     private func openSearch() {
         model.stopLocationCentering()
-        search.query = ""; search.queryChanged(); searching = true
+        search.query = ""; search.queryChanged()
+        startVoiceOnSearch = false
+        searching = true
+    }
+    private func openVoiceSearch() {
+        model.stopLocationCentering()
+        search.query = ""; search.queryChanged()
+        startVoiceOnSearch = true
+        searching = true
     }
     private func selectFromSearch(_ place: Place) {
+        startVoiceOnSearch = false
         searching = false
         selectFromMap(place)
     }
@@ -274,6 +290,7 @@ struct MapScreen: View {
     private func dropCenterPin() { selectFromMap(model.centerPin()) }
 
     private func selectFromMap(_ place: Place) {
+        startVoiceOnSearch = false
         searching = false
         selectedEVStation = nil
         placeDetent = place.isEVCharger ? .medium : .height(320)
@@ -314,6 +331,7 @@ struct MapScreen: View {
     }
 
     private func dismissMapPanes() {
+        startVoiceOnSearch = false
         searching = false
         pendingPlace = nil
         pendingSheet = nil
@@ -324,6 +342,7 @@ struct MapScreen: View {
     }
 
     private func startNavigation(to destination: Place, mode: TravelMode) {
+        startVoiceOnSearch = false
         searching = false
         sheet = nil
         navigationSession.start(destination: destination, mode: mode)

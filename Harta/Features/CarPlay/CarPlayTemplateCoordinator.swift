@@ -1,3 +1,4 @@
+import AVFoundation
 import CarPlay
 import CoreLocation
 import Foundation
@@ -5,7 +6,7 @@ import UIKit
 
 /// Coordinates CarPlay templates, search, EV chargers, trip previews, and turn-by-turn sessions.
 @MainActor
-final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearchTemplateDelegate {
+final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearchTemplateDelegate, CPInterfaceControllerDelegate {
     private weak var interfaceController: CPInterfaceController?
     private let mapController: CarPlayMapViewController
     private let rootMapTemplate = CPMapTemplate()
@@ -14,8 +15,11 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
     private let routeService: any RouteProviding
     private let evService: any EVAvailabilityProviding
     private let navigationSession = NavigationSession.shared
+    private let voiceModel: VoiceCommandModel
+    private let voiceSearchModel: SearchModel
 
     private var activeCPNavigationSession: CPNavigationSession?
+    private var activeVoiceTemplate: CPVoiceControlTemplate?
     private var currentCarPlayNavigationID: UUID?
     private var lastSyncedManeuverKey = ""
     private var shownArrivalBannerForID: UUID?
@@ -27,6 +31,7 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
     private var previewTask: Task<Void, Never>?
     private var chargersTask: Task<Void, Never>?
     private var observationTask: Task<Void, Never>?
+    private var voiceObservationTask: Task<Void, Never>?
     private var autoRecenterTask: Task<Void, Never>?
     private static let autoRecenterDelay: Duration = .seconds(10)
 
@@ -42,10 +47,13 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
         self.searchService = searchService
         self.routeService = routeService
         self.evService = evService
+        self.voiceModel = VoiceCommandModel()
+        self.voiceSearchModel = SearchModel(service: searchService)
         super.init()
     }
 
     func start() {
+        interfaceController?.delegate = self
         rootMapTemplate.mapDelegate = self
         rootMapTemplate.guidanceBackgroundColor = HartaColors.carPlayGuidanceBackground
         rootMapTemplate.automaticallyHidesNavigationBar = navigationSession.isNavigating
@@ -60,6 +68,7 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
     }
 
     func stop() {
+        cancelVoiceSearch(dismissTemplate: false)
         searchTask?.cancel()
         searchTask = nil
         previewTask?.cancel()
@@ -72,6 +81,7 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
         autoRecenterTask = nil
         activeCPNavigationSession = nil
         locationService.stop()
+        interfaceController?.delegate = nil
         rootMapTemplate.mapDelegate = nil
         mapController.teardown()
     }
@@ -152,12 +162,15 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
         let chargersButton = CPBarButton(image: symbolImage("ev.charger.fill") ?? UIImage()) { [weak self] _ in
             self?.presentNearbyChargers()
         }
+        let voiceButton = CPBarButton(image: symbolImage("mic.fill") ?? UIImage()) { [weak self] _ in
+            self?.presentVoiceSearch()
+        }
         let searchButton = CPBarButton(image: symbolImage("magnifyingglass") ?? UIImage()) { [weak self] _ in
             self?.presentSearch()
         }
 
         rootMapTemplate.leadingNavigationBarButtons = [savedButton, chargersButton]
-        rootMapTemplate.trailingNavigationBarButtons = [searchButton]
+        rootMapTemplate.trailingNavigationBarButtons = [voiceButton, searchButton]
     }
 
     private func symbolImage(_ name: String) -> UIImage? {
@@ -366,6 +379,180 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
 
     func searchTemplateSearchButtonPressed(_ searchTemplate: CPSearchTemplate) {
         // Results stream as the user edits text.
+    }
+
+    // MARK: - Voice Search
+
+    func templateDidDisappear(_ aTemplate: CPTemplate, animated: Bool) {
+        if let activeVoiceTemplate, aTemplate === activeVoiceTemplate {
+            cancelVoiceSearch(dismissTemplate: false)
+        }
+    }
+
+    private func presentVoiceSearch() {
+        cancelVoiceSearch(dismissTemplate: false)
+
+        if AVAudioApplication.shared.recordPermission == .denied {
+            presentAlert(
+                title: "Microphone Access Needed",
+                message: VoiceCommandError.microphoneDenied.localizedDescription
+            )
+            return
+        }
+
+        let startsWithPermissionPrompt = AVAudioApplication.shared.recordPermission == .undetermined
+        let template = CarPlayNavigationFormatting.voiceControlTemplate(
+            startsWithPermissionPrompt: startsWithPermissionPrompt
+        )
+        activeVoiceTemplate = template
+
+        interfaceController?.presentTemplate(template, animated: true) { [weak self] success, _ in
+            Task { @MainActor [weak self] in
+                guard let self, success, self.activeVoiceTemplate === template else {
+                    self?.activeVoiceTemplate = nil
+                    return
+                }
+                let origin = self.bestOriginCoordinate()
+                self.voiceModel.start(
+                    store: FamilyMapStore.shared.activeStore,
+                    search: self.voiceSearchModel,
+                    latitude: origin.latitude,
+                    longitude: origin.longitude,
+                    currentLocation: { [weak self] in self?.locationService.fix }
+                )
+                self.observeVoiceSearch(template: template)
+            }
+        }
+    }
+
+    private func observeVoiceSearch(template: CPVoiceControlTemplate) {
+        voiceObservationTask?.cancel()
+        voiceObservationTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                guard let self, self.activeVoiceTemplate === template else { return }
+                let (stream, continuation) = AsyncStream.makeStream(of: Void.self)
+                withObservationTracking {
+                    _ = self.voiceModel.status
+                    _ = self.voiceModel.errorMessage
+                    _ = self.voiceModel.selection
+                    _ = self.voiceModel.candidates
+                    _ = self.voiceModel.command
+                    _ = self.voiceSearchModel.isSearching
+                    _ = self.voiceSearchModel.hasSearched
+                    _ = self.voiceSearchModel.results
+                    _ = self.voiceSearchModel.errorMessage
+                } onChange: {
+                    continuation.finish()
+                }
+
+                if self.handleVoiceSearchUpdate(template: template) {
+                    return
+                }
+
+                await withTaskCancellationHandler {
+                    for await _ in stream {}
+                } onCancel: {
+                    continuation.finish()
+                }
+            }
+        }
+    }
+
+    private func handleVoiceSearchUpdate(template: CPVoiceControlTemplate) -> Bool {
+        if let selection = voiceModel.selection {
+            finishVoiceSearchAndDismiss {
+                self.previewRoute(to: selection.place)
+            }
+            return true
+        }
+        if !voiceModel.candidates.isEmpty {
+            let places = voiceModel.candidates
+            finishVoiceSearchAndDismiss {
+                self.presentVoiceResults(places, title: "Choose Destination")
+            }
+            return true
+        }
+        if let error = voiceModel.errorMessage {
+            finishVoiceSearchAndDismiss {
+                self.presentAlert(title: "Voice Search", message: error)
+            }
+            return true
+        }
+        if voiceSearchModel.hasSearched && !voiceSearchModel.isSearching {
+            if !voiceSearchModel.results.isEmpty {
+                let places = voiceSearchModel.results
+                let queryTitle = voiceModel.command?.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                let title = queryTitle.isEmpty ? "Voice Results" : queryTitle
+                finishVoiceSearchAndDismiss {
+                    self.presentVoiceResults(places, title: title)
+                }
+            } else if let error = voiceSearchModel.errorMessage {
+                finishVoiceSearchAndDismiss {
+                    self.presentAlert(title: "Voice Search", message: error)
+                }
+            } else {
+                finishVoiceSearchAndDismiss {
+                    self.presentAlert(title: "No Places Found", message: "Try saying another place name or address.")
+                }
+            }
+            return true
+        }
+
+        let targetID = CarPlayNavigationFormatting.voiceControlStateID(
+            for: voiceModel.status,
+            isSearching: voiceSearchModel.isSearching
+        ).rawValue
+        if template.activeStateIdentifier != targetID {
+            template.activateVoiceControlState(withIdentifier: targetID)
+        }
+        return false
+    }
+
+    private func finishVoiceSearchAndDismiss(then action: @escaping @MainActor () -> Void) {
+        voiceObservationTask?.cancel()
+        voiceObservationTask = nil
+        activeVoiceTemplate = nil
+        voiceModel.cancel()
+        voiceSearchModel.cancel()
+        if let interfaceController {
+            interfaceController.dismissTemplate(animated: true) { _, _ in
+                Task { @MainActor in
+                    action()
+                }
+            }
+        } else {
+            action()
+        }
+    }
+
+    private func cancelVoiceSearch(dismissTemplate: Bool) {
+        voiceObservationTask?.cancel()
+        voiceObservationTask = nil
+        voiceModel.cancel()
+        voiceSearchModel.cancel()
+        let hadActiveTemplate = activeVoiceTemplate != nil
+        activeVoiceTemplate = nil
+        if dismissTemplate && hadActiveTemplate {
+            interfaceController?.dismissTemplate(animated: true) { _, _ in }
+        }
+    }
+
+    private func presentVoiceResults(_ places: [Place], title: String) {
+        let items: [CPListItem] = places.prefix(12).map { place in
+            let item = CPListItem(
+                text: place.name,
+                detailText: place.address.isEmpty ? place.coordinateLabel : place.address
+            )
+            item.accessoryType = .disclosureIndicator
+            item.handler = { [weak self] _, completion in
+                self?.interfaceController?.popToRootTemplate(animated: true) { _, _ in }
+                self?.previewRoute(to: place)
+                completion()
+            }
+            return item
+        }
+        let template = CPListTemplate(title: title, sections: [CPListSection(items: items)])
+        interfaceController?.pushTemplate(template, animated: true) { _, _ in }
     }
 
     // MARK: - Trip Preview & Active Turn-by-Turn

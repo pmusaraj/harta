@@ -16,6 +16,7 @@
 		0FD3C8E9800097B24417428B /* MapSearchBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4A4C29E3491068A4A4A5593 /* MapSearchBar.swift */; };
 		123075BD8B16705BE9E67F6A /* NearbyChargerRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45A5100B1B25E00B80CD6D85 /* NearbyChargerRow.swift */; };
 		127ED73BCAB488464EDF9648 /* harta-quiet-light.json in Resources */ = {isa = PBXBuildFile; fileRef = 36032EBCA0C44A40DC364E87 /* harta-quiet-light.json */; };
+		14952E041C03F134747906BE /* SpeechEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEF2298119CDD013669117C7 /* SpeechEngineTests.swift */; };
 		163855608F33174EF535CA8D /* StadiaResponse.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA0E575F5426B3A3AB612C08 /* StadiaResponse.swift */; };
 		1672A62F00FA4EBD6160CA79 /* MapLibre in Frameworks */ = {isa = PBXBuildFile; productRef = 6E12D781C4A58F7F36148B09 /* MapLibre */; };
 		1E67FA3E41CB7DC0506A0165 /* NavigationSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = C01834BF976FB87959271F13 /* NavigationSession.swift */; };
@@ -55,6 +56,7 @@
 		48291A1696C797939C73A7AD /* MapStartupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85536F8A591447BBE6534367 /* MapStartupTests.swift */; };
 		495FFA0E15CA782AE05F6FCB /* harta-everyday-light.json in Resources */ = {isa = PBXBuildFile; fileRef = 3DE22D5226E17D7E86143F03 /* harta-everyday-light.json */; };
 		4E04F3C2161F7E2FE9905487 /* EVStationAvailability.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57837B2E36FA00653171D08C /* EVStationAvailability.swift */; };
+		4E83B8CC145DD83037885AB7 /* SpeechEngineStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD89C9157E3C8D9906B9B367 /* SpeechEngineStore.swift */; };
 		5335DE8509A004DAFB5CAB51 /* MapCanvas.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A5C32ABA2C35A7EFD75F25C /* MapCanvas.swift */; };
 		53678832DBE40CB007E25101 /* PositronLicense.txt in Resources */ = {isa = PBXBuildFile; fileRef = 051B118471246F063F539B09 /* PositronLicense.txt */; };
 		55170380C6E8299E5F041BF4 /* SearchPlaceRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49874165E2C8A1328D5AFE78 /* SearchPlaceRow.swift */; };
@@ -106,6 +108,8 @@
 		A9157F257A6E451C5B5CC3E7 /* NearbyChargersSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0597DC74238D8809CC0CB6 /* NearbyChargersSheet.swift */; };
 		A978A25922D5304C508BAB53 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F4354F6818F42E4B5EDEF577 /* Assets.xcassets */; };
 		A9CCD8A2C7D67656CE3008B7 /* TransitKind.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB6C9509C1C80920CC4EA0A4 /* TransitKind.swift */; };
+		AA23ACA0BDAFFBBA23BE2547 /* FluidAudio in Frameworks */ = {isa = PBXBuildFile; productRef = 1457AF337AAB77F75CEA401A /* FluidAudio */; };
+		AB30F0523BA269E26593DEA1 /* VoiceModelSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 423FBC2646427A37D8061233 /* VoiceModelSettings.swift */; };
 		ACAE5878F52AFD367BE86D64 /* SavedPlaceIconCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78BE03A1C181FB8363EA529A /* SavedPlaceIconCell.swift */; };
 		AE46EADCF7ECBD7402282E00 /* DarkMatterLicense.txt in Resources */ = {isa = PBXBuildFile; fileRef = 5FDAFA38AA6C77DA3468C4F2 /* DarkMatterLicense.txt */; };
 		AE70F8B7E13A9DFB4A4E0785 /* AppleVoiceCommandExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBDE8D31475D6C36258B3491 /* AppleVoiceCommandExtractor.swift */; };
@@ -123,12 +127,14 @@
 		B9D134F4685CB6A04755B240 /* LocationServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FC274261D505970263F609B /* LocationServiceTests.swift */; };
 		BA5AAA27BB882A4ADB139B78 /* EVAvailabilityModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 933FDC409EDB00471143BDF2 /* EVAvailabilityModel.swift */; };
 		BCA1E1764454FE94BEEBC012 /* PlaceRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC14DA61EF80E7FE132E281D /* PlaceRow.swift */; };
+		BCEAD8CCB57EF92657469415 /* SpeechEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74ED1B8D7ED173340EF931CE /* SpeechEngine.swift */; };
 		BE66F9D735B888D63EDA201D /* CarPlayTemplateCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB588D104CA292AEAB304C1A /* CarPlayTemplateCoordinator.swift */; };
 		C129262A5658835256BE8654 /* Place.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3ADB44B699DD12D0049E47F3 /* Place.swift */; };
 		C1E8A9F2C5AA464A40269A1C /* VoiceCommandModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E8D8E0913D73F49D5E34AD4 /* VoiceCommandModelTests.swift */; };
 		C249D6836C39608F82128390 /* SavedPlacesStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 021D232EFC03405959A14E34 /* SavedPlacesStoreTests.swift */; };
 		C33031212BB43F2B9230440E /* EssentialKind.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23BACD311E15AE3F0AE521CC /* EssentialKind.swift */; };
 		C3BC4EEFC9DB7BB89B515C35 /* CloudSharingSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57684339876B49A471B14CD6 /* CloudSharingSheet.swift */; };
+		C5DC745B0416C5B16D876BA3 /* VoiceActivityTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 799448FEBC7D514BC8549EE1 /* VoiceActivityTracker.swift */; };
 		C665261CB993F555368532EE /* navigation-route.json in Resources */ = {isa = PBXBuildFile; fileRef = 749A76B08BF5DC0340A9F0C5 /* navigation-route.json */; };
 		C7EAC357A5DD2DC9CDF2D844 /* VoiceTestServices.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FA81D24DEC7EA15C52BDB0C /* VoiceTestServices.swift */; };
 		C92CC36A7EBD8972F3DA9F5A /* AppleSpeechTranscriber.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B263EA33DAEB3C7EDC123CB /* AppleSpeechTranscriber.swift */; };
@@ -145,10 +151,13 @@
 		DBE6858347301D9467974597 /* CarPlayMapViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50B9CBF1A949669F54C3F250 /* CarPlayMapViewController.swift */; };
 		DCA68CE9B97FAC0A1BECBEA1 /* ValhallaResponse.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE6C576DCA4F310165F478D5 /* ValhallaResponse.swift */; };
 		DE09CE547BE4D036FEEDB954 /* CarPlayNavigationFormatting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F5D311DCB5416AADF864ED2 /* CarPlayNavigationFormatting.swift */; };
+		DEFF5F88FB2F76CBC7AA2314 /* VoiceAudioSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7E263A1F09433839897583B /* VoiceAudioSession.swift */; };
 		E5C9ECE9E7B1ACC896AB0998 /* VoiceTranscribing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2742DC5D77E840BFC4CE4355 /* VoiceTranscribing.swift */; };
 		E72693410D90D47BFB9BD53A /* SavedPlaceResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E9BA659E5A9E12A5F35CFA0 /* SavedPlaceResolver.swift */; };
+		E72E17D9334CC0F2E049AFCF /* FluidAudioTranscriber.swift in Sources */ = {isa = PBXBuildFile; fileRef = E565319A6ECF5F461193FCEC /* FluidAudioTranscriber.swift */; };
 		EE00C8E89A8B69306FFBB642 /* harta-explore-dark.json in Resources */ = {isa = PBXBuildFile; fileRef = 5B5CA8351B6DC9BFD42E2D14 /* harta-explore-dark.json */; };
 		EE6FF78700E30CDF3D2BBDBD /* ControlledRouteService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D08B71AB5DD7E99575C7BCC9 /* ControlledRouteService.swift */; };
+		F02094972AC4211D86BDC349 /* FluidAudioBackend.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAC01C333F9B0F61D63FCCBC /* FluidAudioBackend.swift */; };
 		F1B79A7611B59974D36C6638 /* ControlledSearchService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B25502E4516735E62DDBE95D /* ControlledSearchService.swift */; };
 		F2B680D2F7E49439B6128289 /* FamilyMapReference.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE4BA1290955E9AFC5D83F1C /* FamilyMapReference.swift */; };
 		F32A38F271ED27756C888922 /* FamilyMapSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDD95998B9BE4D4DD1C4D62F /* FamilyMapSettings.swift */; };
@@ -220,6 +229,7 @@
 		3CA07D1E48BCC329E11C41B2 /* EVAvailabilityCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EVAvailabilityCard.swift; sourceTree = "<group>"; };
 		3D2D1C97CC893BD2F619C48B /* SpeechAudioConverter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechAudioConverter.swift; sourceTree = "<group>"; };
 		3DE22D5226E17D7E86143F03 /* harta-everyday-light.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "harta-everyday-light.json"; sourceTree = "<group>"; };
+		423FBC2646427A37D8061233 /* VoiceModelSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceModelSettings.swift; sourceTree = "<group>"; };
 		4399748FFB95E561D436F12E /* HartaApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HartaApp.swift; sourceTree = "<group>"; };
 		45A5100B1B25E00B80CD6D85 /* NearbyChargerRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NearbyChargerRow.swift; sourceTree = "<group>"; };
 		49874165E2C8A1328D5AFE78 /* SearchPlaceRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchPlaceRow.swift; sourceTree = "<group>"; };
@@ -248,10 +258,12 @@
 		69B2DB244917B5AB6BADFE2C /* MapCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapCoordinator.swift; sourceTree = "<group>"; };
 		6EB864017CA72968BE75E511 /* TomTomNearbyEVResponse.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TomTomNearbyEVResponse.swift; sourceTree = "<group>"; };
 		749A76B08BF5DC0340A9F0C5 /* navigation-route.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "navigation-route.json"; sourceTree = "<group>"; };
+		74ED1B8D7ED173340EF931CE /* SpeechEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechEngine.swift; sourceTree = "<group>"; };
 		752FC1D17D471B41B840C3EE /* StadiaSearchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StadiaSearchTests.swift; sourceTree = "<group>"; };
 		7642729DB0678A53B944CBFB /* VoiceCommandExtracting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceCommandExtracting.swift; sourceTree = "<group>"; };
 		78BE03A1C181FB8363EA529A /* SavedPlaceIconCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedPlaceIconCell.swift; sourceTree = "<group>"; };
 		797E3691FDD7696D7E7E2588 /* TestLocationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestLocationManager.swift; sourceTree = "<group>"; };
+		799448FEBC7D514BC8549EE1 /* VoiceActivityTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceActivityTracker.swift; sourceTree = "<group>"; };
 		7C2E222D6E4618F59ACEC26E /* PlaceSearchRanking.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceSearchRanking.swift; sourceTree = "<group>"; };
 		7D74D7B60B2C40FD08EF6BF1 /* CarPlayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarPlayTests.swift; sourceTree = "<group>"; };
 		7E21E272D904C77710773717 /* NavigationControlsBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationControlsBar.swift; sourceTree = "<group>"; };
@@ -315,12 +327,14 @@
 		D64C855D783D0F0465420994 /* MapLibre-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "MapLibre-LICENSE.txt"; sourceTree = "<group>"; };
 		D7B85CFD412901E0584FF2D6 /* MapStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapStyle.swift; sourceTree = "<group>"; };
 		D93C435E790DB68F874FB6E1 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		DAC01C333F9B0F61D63FCCBC /* FluidAudioBackend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FluidAudioBackend.swift; sourceTree = "<group>"; };
 		DB2F5A3FA25A45BEE51E5117 /* PlaceSearchRankingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceSearchRankingTests.swift; sourceTree = "<group>"; };
 		DB8798ABEC0199C8C84A5F9C /* TomTomEVAvailabilityService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TomTomEVAvailabilityService.swift; sourceTree = "<group>"; };
 		DE6C576DCA4F310165F478D5 /* ValhallaResponse.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ValhallaResponse.swift; sourceTree = "<group>"; };
 		E05B55CC122508CFFDAC8B69 /* NavigationScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationScreen.swift; sourceTree = "<group>"; };
 		E085FA4BA22EBB3812896344 /* MapStyleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapStyleTests.swift; sourceTree = "<group>"; };
 		E4306BA0BA689BE1A8299ECF /* BasicVoiceCommandParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BasicVoiceCommandParser.swift; sourceTree = "<group>"; };
+		E565319A6ECF5F461193FCEC /* FluidAudioTranscriber.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FluidAudioTranscriber.swift; sourceTree = "<group>"; };
 		E5E2FEC0191809FE9EAF946B /* PlaceSearchRequest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceSearchRequest.swift; sourceTree = "<group>"; };
 		E65110058C563FB07DF6E08E /* SavedPlacesSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedPlacesSync.swift; sourceTree = "<group>"; };
 		E6747DD263F7AC82C93C6175 /* SymbolCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SymbolCatalog.swift; sourceTree = "<group>"; };
@@ -333,14 +347,17 @@
 		EF9F7305E4BDEC2F17D7DB7D /* MapCoordinator+Overlays.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MapCoordinator+Overlays.swift"; sourceTree = "<group>"; };
 		F2405EC1490CA84D075A47BA /* NavigationNetwork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationNetwork.swift; sourceTree = "<group>"; };
 		F4354F6818F42E4B5EDEF577 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		F7E263A1F09433839897583B /* VoiceAudioSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceAudioSession.swift; sourceTree = "<group>"; };
 		F83A22BDA200E3CF222B3FD7 /* NavigationBannerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationBannerView.swift; sourceTree = "<group>"; };
 		F8E57F55082306DEF50B343B /* MapScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapScreen.swift; sourceTree = "<group>"; };
 		F9480EAF82B8AF2033D70997 /* Stadia.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Stadia.xcconfig; sourceTree = "<group>"; };
+		FD89C9157E3C8D9906B9B367 /* SpeechEngineStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechEngineStore.swift; sourceTree = "<group>"; };
 		FDD95998B9BE4D4DD1C4D62F /* FamilyMapSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FamilyMapSettings.swift; sourceTree = "<group>"; };
 		FE132D17C8FDA1DC0C5353BD /* MapCoordinator+EVChargers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MapCoordinator+EVChargers.swift"; sourceTree = "<group>"; };
 		FE4BA1290955E9AFC5D83F1C /* FamilyMapReference.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FamilyMapReference.swift; sourceTree = "<group>"; };
 		FE521A8E16712615A4BD478B /* harta-quiet-dark.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "harta-quiet-dark.json"; sourceTree = "<group>"; };
 		FE88E990ED20C759E002D3BC /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		FEF2298119CDD013669117C7 /* SpeechEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechEngineTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -350,6 +367,7 @@
 			files = (
 				1672A62F00FA4EBD6160CA79 /* MapLibre in Frameworks */,
 				A757CC47DA0B76F85AA8F450 /* FerrostarCore in Frameworks */,
+				AA23ACA0BDAFFBBA23BE2547 /* FluidAudio in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -421,6 +439,7 @@
 				06792800A04EA96F8940F32C /* PlaceSuggestion.swift */,
 				9CBCCAEFFD3815B172AECAE6 /* SavedPlaceIcon.swift */,
 				4EF0BA00B91C75239ED4F698 /* SavedPlaceTint.swift */,
+				74ED1B8D7ED173340EF931CE /* SpeechEngine.swift */,
 				CA0E575F5426B3A3AB612C08 /* StadiaResponse.swift */,
 				BB6C9509C1C80920CC4EA0A4 /* TransitKind.swift */,
 				A52E7C1EC6F066B346426A3F /* TravelMode.swift */,
@@ -537,6 +556,7 @@
 				26A90D272522A0AE7EF681B6 /* SearchModelTests.swift */,
 				61779403F43C977C1CB6CFB9 /* SharedMapEditingTests.swift */,
 				A1CC45C6F4FCD58F4929E6F5 /* SpeechAudioConverterTests.swift */,
+				FEF2298119CDD013669117C7 /* SpeechEngineTests.swift */,
 				752FC1D17D471B41B840C3EE /* StadiaSearchTests.swift */,
 				5D16AE088E30542EAE2BE829 /* StadiaTestURLProtocol.swift */,
 				797E3691FDD7696D7E7E2588 /* TestLocationManager.swift */,
@@ -559,6 +579,8 @@
 				BD3BC21D34AA5554906D2093 /* EVAvailabilityError.swift */,
 				69328D209EEB5911932B1808 /* EVAvailabilityProviding.swift */,
 				B5DDB87475212410AD93FB11 /* FamilyMapStore.swift */,
+				DAC01C333F9B0F61D63FCCBC /* FluidAudioBackend.swift */,
+				E565319A6ECF5F461193FCEC /* FluidAudioTranscriber.swift */,
 				1A988123C3DDE0D5618EAF84 /* GeneratedVoiceCommand.swift */,
 				51D9EA46F3F3C9130B1CBD9D /* LocationService.swift */,
 				EC36E253D97542879A1A271D /* PlaceSearching.swift */,
@@ -570,6 +592,7 @@
 				E65110058C563FB07DF6E08E /* SavedPlacesSync.swift */,
 				3D2D1C97CC893BD2F619C48B /* SpeechAudioConverter.swift */,
 				1599B1E377C246650245470C /* SpeechAudioInput.swift */,
+				FD89C9157E3C8D9906B9B367 /* SpeechEngineStore.swift */,
 				9F74BE04A1A3FEB823E7F6C1 /* StadiaSearchService.swift */,
 				A98FA4921E18D1C4614EA6EE /* StadiaServiceError.swift */,
 				E6747DD263F7AC82C93C6175 /* SymbolCatalog.swift */,
@@ -577,6 +600,8 @@
 				DB8798ABEC0199C8C84A5F9C /* TomTomEVAvailabilityService.swift */,
 				6EB864017CA72968BE75E511 /* TomTomNearbyEVResponse.swift */,
 				590AF4E81BE0C6E01E59DE56 /* ValhallaRoutingService.swift */,
+				799448FEBC7D514BC8549EE1 /* VoiceActivityTracker.swift */,
+				F7E263A1F09433839897583B /* VoiceAudioSession.swift */,
 				7642729DB0678A53B944CBFB /* VoiceCommandExtracting.swift */,
 				2742DC5D77E840BFC4CE4355 /* VoiceTranscribing.swift */,
 			);
@@ -683,6 +708,7 @@
 			children = (
 				39677381C6C050AEE2E10D7F /* MapStyleLicensesView.swift */,
 				BBC773BE227A0ACDDF6D1045 /* SettingsSheet.swift */,
+				423FBC2646427A37D8061233 /* VoiceModelSettings.swift */,
 			);
 			path = Settings;
 			sourceTree = "<group>";
@@ -735,6 +761,7 @@
 			packageProductDependencies = (
 				6E12D781C4A58F7F36148B09 /* MapLibre */,
 				6EB6C9D748E6BC93984A521E /* FerrostarCore */,
+				1457AF337AAB77F75CEA401A /* FluidAudio */,
 			);
 			productName = Harta;
 			productReference = 0F95789140F94D918C3B002B /* Harta.app */;
@@ -793,6 +820,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				8BF434F71D8EB5D156F5C59B /* XCRemoteSwiftPackageReference "ferrostar" */,
+				7743B864129706ABA6F45175 /* XCRemoteSwiftPackageReference "FluidAudio" */,
 				4222FB62568AB6E2BA48044F /* XCRemoteSwiftPackageReference "maplibre-gl-native-distribution" */,
 			);
 			preferredProjectObjectVersion = 77;
@@ -866,6 +894,7 @@
 				2877D1F2702771B28D557372 /* SearchModelTests.swift in Sources */,
 				5E0C2F7981F8B2CC94EFF429 /* SharedMapEditingTests.swift in Sources */,
 				A3804B3CA48E04CE37DA6D90 /* SpeechAudioConverterTests.swift in Sources */,
+				14952E041C03F134747906BE /* SpeechEngineTests.swift in Sources */,
 				FF322CBE59604DFE641B0F06 /* StadiaSearchTests.swift in Sources */,
 				F35694DB2C7241B23E44AFBD /* StadiaTestURLProtocol.swift in Sources */,
 				F6AAA6647F0E8A538DF1B40D /* TestLocationManager.swift in Sources */,
@@ -904,6 +933,8 @@
 				F2B680D2F7E49439B6128289 /* FamilyMapReference.swift in Sources */,
 				F32A38F271ED27756C888922 /* FamilyMapSettings.swift in Sources */,
 				65A724654D22CF965F4D75F7 /* FamilyMapStore.swift in Sources */,
+				F02094972AC4211D86BDC349 /* FluidAudioBackend.swift in Sources */,
+				E72E17D9334CC0F2E049AFCF /* FluidAudioTranscriber.swift in Sources */,
 				624FEAE4F1A1FC37C39A9CBD /* GeneratedVoiceCommand.swift in Sources */,
 				F70D513690C7600F9AA0F960 /* HartaApp.swift in Sources */,
 				7B5D9652AFAD9227D8E89D4A /* HartaColors.swift in Sources */,
@@ -969,6 +1000,8 @@
 				227B7B1B0691FAE3A355E94E /* SharingSceneDelegate.swift in Sources */,
 				0C9D46083C13DE970BF353BA /* SpeechAudioConverter.swift in Sources */,
 				B5268513440C27A38B210355 /* SpeechAudioInput.swift in Sources */,
+				BCEAD8CCB57EF92657469415 /* SpeechEngine.swift in Sources */,
+				4E83B8CC145DD83037885AB7 /* SpeechEngineStore.swift in Sources */,
 				163855608F33174EF535CA8D /* StadiaResponse.swift in Sources */,
 				A43D2FF1CE6D3D67CB7FD701 /* StadiaSearchService.swift in Sources */,
 				36FDBA4E12DBC3EAA41B6B68 /* StadiaServiceError.swift in Sources */,
@@ -981,10 +1014,13 @@
 				77A68B85729704EF56C911F2 /* UserLocationAnnotationView.swift in Sources */,
 				DCA68CE9B97FAC0A1BECBEA1 /* ValhallaResponse.swift in Sources */,
 				61D35D99B316C25F5D13743B /* ValhallaRoutingService.swift in Sources */,
+				C5DC745B0416C5B16D876BA3 /* VoiceActivityTracker.swift in Sources */,
+				DEFF5F88FB2F76CBC7AA2314 /* VoiceAudioSession.swift in Sources */,
 				2D844D029D31B7A51CB518D7 /* VoiceCommand.swift in Sources */,
 				6E4C5F00CE0FA77D965C01FC /* VoiceCommandError.swift in Sources */,
 				29155F57E317979F2D3E50ED /* VoiceCommandExtracting.swift in Sources */,
 				6A332BE58C02EDAA5C91CA5A /* VoiceCommandModel.swift in Sources */,
+				AB30F0523BA269E26593DEA1 /* VoiceModelSettings.swift in Sources */,
 				E5C9ECE9E7B1ACC896AB0998 /* VoiceTranscribing.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -1310,6 +1346,14 @@
 				version = 6.31.0;
 			};
 		};
+		7743B864129706ABA6F45175 /* XCRemoteSwiftPackageReference "FluidAudio" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/FluidInference/FluidAudio";
+			requirement = {
+				kind = exactVersion;
+				version = 0.18.6;
+			};
+		};
 		8BF434F71D8EB5D156F5C59B /* XCRemoteSwiftPackageReference "ferrostar" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/stadiamaps/ferrostar";
@@ -1321,6 +1365,11 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		1457AF337AAB77F75CEA401A /* FluidAudio */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7743B864129706ABA6F45175 /* XCRemoteSwiftPackageReference "FluidAudio" */;
+			productName = FluidAudio;
+		};
 		6E12D781C4A58F7F36148B09 /* MapLibre */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 4222FB62568AB6E2BA48044F /* XCRemoteSwiftPackageReference "maplibre-gl-native-distribution" */;

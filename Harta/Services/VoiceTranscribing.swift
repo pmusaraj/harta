@@ -1,10 +1,11 @@
 import Foundation
 
 enum VoiceCaptureStatus: Equatable, Sendable {
-    case preparing, downloading(Double), listening, processing
+    case requestingPermission, preparing, downloading(Double), listening, processing
 
     var message: String {
         switch self {
+        case .requestingPermission: "Allow microphone access…"
         case .preparing: "Preparing microphone…"
         case .downloading(let progress): "Downloading speech support… \(Int(progress * 100))%"
         case .listening: "Listening…"

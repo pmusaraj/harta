@@ -8,6 +8,7 @@ struct MapControls: View {
     let onSaved: () -> Void
     let onLocate: () -> Void
     let onSearch: () -> Void
+    let onVoiceSearch: () -> Void
     let onLayers: () -> Void
     @AppStorage(MapOverlay.preferenceKey) private var selection = 0
 
@@ -108,7 +109,7 @@ struct MapControls: View {
                     .accessibilityLabel("Saved")
                     .accessibilityIdentifier("map.saved")
 
-                    MapSearchBar(action: onSearch)
+                    MapSearchBar(action: onSearch, onVoiceSearch: onVoiceSearch)
                 }
             }
         }

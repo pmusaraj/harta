@@ -10,6 +10,7 @@ struct SearchPanel: View {
     let onClose: () -> Void
     var location: LocationService?
     var onDirections: ((Place, TravelMode?) -> Void)?
+    var autoStartVoice = false
     @State private var voice = VoiceCommandModel()
     @Environment(\.scenePhase) private var scenePhase
     @FocusState private var focused: Bool
@@ -179,7 +180,14 @@ struct SearchPanel: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { voice.cancel(); model.cancel() }
         }
-        .task { recents.reload(); focused = true }
+        .task {
+            recents.reload()
+            if autoStartVoice {
+                startVoice()
+            } else {
+                focused = true
+            }
+        }
         .onDisappear { voice.cancel(); model.cancel() }
     }
 

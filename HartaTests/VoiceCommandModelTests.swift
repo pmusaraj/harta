@@ -99,6 +99,11 @@ struct VoiceCommandModelTests {
     }
 
     @Test(.timeLimit(.minutes(1))) func showsPermissionAndNoSpeechErrors() async {
+        #expect(VoiceCaptureStatus.requestingPermission.message == "Allow microphone access…")
+        #expect(VoiceCaptureStatus.preparing.message == "Preparing microphone…")
+        #expect(VoiceCaptureStatus.listening.message == "Listening…")
+        #expect(VoiceCaptureStatus.processing.message == "Processing…")
+
         for error in [VoiceCommandError.microphoneDenied, .noSpeech, .unavailableLanguage, .downloadFailed] {
             let speech = TestVoiceTranscriber()
             speech.immediateError = error

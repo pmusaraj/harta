@@ -19,7 +19,7 @@ final class VoiceCommandModel {
     private var task: Task<Void, Never>?
     private var generation = UUID()
 
-    init(makeTranscriber: @escaping @MainActor () -> any VoiceTranscribing = { AppleSpeechTranscriber() },
+    init(makeTranscriber: @escaping @MainActor () -> any VoiceTranscribing = { SpeechEngineStore.shared.makeTranscriber() },
          extractor: any VoiceCommandExtracting = AppleVoiceCommandExtractor()) {
         self.makeTranscriber = makeTranscriber
         self.extractor = extractor

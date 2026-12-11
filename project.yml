@@ -7,6 +7,9 @@ packages:
   Ferrostar:
     url: https://github.com/stadiamaps/ferrostar
     exactVersion: 0.57.0
+  FluidAudio:
+    url: https://github.com/FluidInference/FluidAudio
+    exactVersion: 0.18.6
   MapLibre:
     url: https://github.com/maplibre/maplibre-gl-native-distribution.git
     exactVersion: 6.31.0
@@ -58,6 +61,8 @@ targets:
       - package: MapLibre
       - package: Ferrostar
         product: FerrostarCore
+      - package: FluidAudio
+        product: FluidAudio
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.musaraj.harta

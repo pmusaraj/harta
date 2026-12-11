@@ -11,6 +11,9 @@ enum AppConfiguration {
     static let searchCredit = url("https://stadiamaps.com/attribution/")
     static let tomTomSearchEndpoint = url("https://api.tomtom.com/search/2")
     static let tomTomCredit = url("https://www.tomtom.com/")
+    static let fluidAudioCredit = url("https://github.com/FluidInference/FluidAudio")
+    static let parakeetCredit = url("https://huggingface.co/FluidInference/parakeet-redux-coreml")
+    static let cohereTranscribeCredit = url("https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano")
     static let clientID = "com.musaraj.harta"
 
     static var userAgent: String {

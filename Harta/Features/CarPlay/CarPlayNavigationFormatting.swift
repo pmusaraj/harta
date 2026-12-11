@@ -145,4 +145,82 @@ enum CarPlayNavigationFormatting {
         }
         return image.withRenderingMode(.alwaysOriginal)
     }
+
+    enum VoiceControlStateID: String, CaseIterable, Sendable {
+        case permission
+        case preparing
+        case listening
+        case processing
+    }
+
+    static func voiceControlStateID(for status: VoiceCaptureStatus?, isSearching: Bool) -> VoiceControlStateID {
+        switch status {
+        case .requestingPermission:
+            .permission
+        case .preparing, .downloading:
+            .preparing
+        case .listening:
+            .listening
+        case .processing:
+            .processing
+        case nil:
+            isSearching ? .processing : .preparing
+        }
+    }
+
+    @MainActor
+    static func voiceControlTemplate(startsWithPermissionPrompt: Bool) -> CPVoiceControlTemplate {
+        let permissionState = CPVoiceControlState(
+            identifier: VoiceControlStateID.permission.rawValue,
+            titleVariants: ["Allow microphone on iPhone", "Check iPhone"],
+            image: voiceStateImage(symbol: "mic.fill", color: HartaColors.accentUI),
+            repeats: false
+        )
+        let preparingState = CPVoiceControlState(
+            identifier: VoiceControlStateID.preparing.rawValue,
+            titleVariants: ["Preparing voice search…", "Preparing…"],
+            image: voiceStateImage(symbol: "waveform", color: HartaColors.accentUI),
+            repeats: false
+        )
+        let listeningState = CPVoiceControlState(
+            identifier: VoiceControlStateID.listening.rawValue,
+            titleVariants: ["Listening… Say a destination", "Listening…"],
+            image: voiceStateImage(symbol: "mic.fill", color: HartaColors.carPlayGuidanceBackground),
+            repeats: false
+        )
+        let processingState = CPVoiceControlState(
+            identifier: VoiceControlStateID.processing.rawValue,
+            titleVariants: ["Searching…", "Processing…"],
+            image: voiceStateImage(symbol: "magnifyingglass", color: HartaColors.accentUI),
+            repeats: false
+        )
+
+        let states = startsWithPermissionPrompt
+            ? [permissionState, preparingState, listeningState, processingState]
+            : [preparingState, permissionState, listeningState, processingState]
+        return CPVoiceControlTemplate(voiceControlStates: states)
+    }
+
+    private static func voiceStateImage(symbol: String, color: UIColor) -> UIImage {
+        let size = CGSize(width: 88, height: 88)
+        let image = UIGraphicsImageRenderer(size: size).image { _ in
+            color.setFill()
+            UIBezierPath(ovalIn: CGRect(origin: .zero, size: size).insetBy(dx: 2, dy: 2)).fill()
+
+            let config = UIImage.SymbolConfiguration(pointSize: 36, weight: .semibold)
+            if let icon = UIImage(systemName: symbol, withConfiguration: config)?
+                .withTintColor(.white, renderingMode: .alwaysOriginal) {
+                let maxSide: CGFloat = 46
+                let scale = min(1, maxSide / max(icon.size.width, icon.size.height))
+                let iconSize = CGSize(width: icon.size.width * scale, height: icon.size.height * scale)
+                icon.draw(in: CGRect(
+                    x: (size.width - iconSize.width) / 2,
+                    y: (size.height - iconSize.height) / 2,
+                    width: iconSize.width,
+                    height: iconSize.height
+                ))
+            }
+        }
+        return image.withRenderingMode(.alwaysOriginal)
+    }
 }

@@ -183,4 +183,28 @@ struct CarPlayTests {
         }
         #expect(pngs.count == 4)
     }
+
+    @MainActor
+    @Test func buildsVoiceControlTemplateAndMapsVoiceStates() {
+        let promptFirst = CarPlayNavigationFormatting.voiceControlTemplate(startsWithPermissionPrompt: true)
+        #expect(promptFirst.voiceControlStates.count == 4)
+        #expect(promptFirst.voiceControlStates.first?.identifier == CarPlayNavigationFormatting.VoiceControlStateID.permission.rawValue)
+        for state in promptFirst.voiceControlStates {
+            #expect(state.image != nil)
+            #expect(state.image?.renderingMode == .alwaysOriginal)
+            #expect((state.image?.size.width ?? 0) <= 150)
+            #expect((state.image?.size.height ?? 0) <= 150)
+        }
+
+        let preparingFirst = CarPlayNavigationFormatting.voiceControlTemplate(startsWithPermissionPrompt: false)
+        #expect(preparingFirst.voiceControlStates.first?.identifier == CarPlayNavigationFormatting.VoiceControlStateID.preparing.rawValue)
+
+        #expect(CarPlayNavigationFormatting.voiceControlStateID(for: .requestingPermission, isSearching: false) == .permission)
+        #expect(CarPlayNavigationFormatting.voiceControlStateID(for: .preparing, isSearching: false) == .preparing)
+        #expect(CarPlayNavigationFormatting.voiceControlStateID(for: .downloading(0.5), isSearching: false) == .preparing)
+        #expect(CarPlayNavigationFormatting.voiceControlStateID(for: .listening, isSearching: false) == .listening)
+        #expect(CarPlayNavigationFormatting.voiceControlStateID(for: .processing, isSearching: false) == .processing)
+        #expect(CarPlayNavigationFormatting.voiceControlStateID(for: nil, isSearching: true) == .processing)
+        #expect(CarPlayNavigationFormatting.voiceControlStateID(for: nil, isSearching: false) == .preparing)
+    }
 }

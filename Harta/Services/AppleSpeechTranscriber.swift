@@ -5,26 +5,6 @@ import Speech
 /// One instance per utterance: an old cancelled request cannot tear down a new capture.
 @MainActor
 final class AppleSpeechTranscriber: VoiceTranscribing {
-    private actor AudioSessionCoordinator {
-        static let shared = AudioSessionCoordinator()
-        private var activeID: UUID?
-
-        func activate() throws -> UUID {
-            let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.record, mode: .measurement, options: [])
-            try session.setActive(true)
-            let id = UUID()
-            activeID = id
-            return id
-        }
-
-        func deactivate(id: UUID) {
-            guard activeID == id else { return }
-            activeID = nil
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-        }
-    }
-
     private let engine = AVAudioEngine()
     private var analyzer: SpeechAnalyzer?
     private var input: AsyncThrowingStream<AnalyzerInput, Error>.Continuation?
@@ -38,9 +18,14 @@ final class AppleSpeechTranscriber: VoiceTranscribing {
     private var failure: Error?
 
     func transcribe(status: @escaping @MainActor @Sendable (VoiceCaptureStatus) -> Void) async throws -> String {
-        status(.preparing)
+        if AVAudioApplication.shared.recordPermission == .undetermined {
+            status(.requestingPermission)
+        } else {
+            status(.preparing)
+        }
         guard await AVAudioApplication.requestRecordPermission() else { throw VoiceCommandError.microphoneDenied }
         try checkCancellation()
+        status(.preparing)
         let locale = Locale.current
         let module: any SpeechModule
         let collect: @MainActor () async throws -> String
@@ -89,7 +74,7 @@ final class AppleSpeechTranscriber: VoiceTranscribing {
             }
         }
         try checkCancellation()
-        activeSessionID = try await AudioSessionCoordinator.shared.activate()
+        activeSessionID = try await VoiceAudioSessionCoordinator.shared.activate()
         defer { stopCapture() }
         let nativeFormat = engine.inputNode.outputFormat(forBus: 0)
         guard nativeFormat.sampleRate > 0, nativeFormat.channelCount > 0,
@@ -216,7 +201,7 @@ final class AppleSpeechTranscriber: VoiceTranscribing {
         input = nil
         if let sessionID = activeSessionID {
             activeSessionID = nil
-            Task { await AudioSessionCoordinator.shared.deactivate(id: sessionID) }
+            Task { await VoiceAudioSessionCoordinator.shared.deactivate(id: sessionID) }
         }
     }
 }
