@@ -217,6 +217,37 @@ struct NavigationTests {
         }
     }
 
+    @Test func autoEndsWhenDestinationWithin200Metres() {
+        #expect(NavigationModel.arrivalDistanceThresholdMeters == 200)
+
+        let destination = CLLocationCoordinate2D(latitude: 45.5000, longitude: -73.5700)
+        let within150m = CLLocationCoordinate2D(latitude: 45.5013, longitude: -73.5700)
+        let outside300m = CLLocationCoordinate2D(latitude: 45.5027, longitude: -73.5700)
+
+        #expect(NavigationModel.isWithinArrivalDistance(coordinate: within150m, destination: destination))
+        #expect(!NavigationModel.isWithinArrivalDistance(coordinate: outside300m, destination: destination))
+        #expect(NavigationModel.isWithinArrivalDistance(coordinate: outside300m, destination: destination, remainingDistanceMeters: 200))
+        #expect(NavigationModel.isWithinArrivalDistance(coordinate: outside300m, destination: destination, remainingDistanceMeters: 199.9))
+        #expect(!NavigationModel.isWithinArrivalDistance(coordinate: outside300m, destination: destination, remainingDistanceMeters: 250))
+        #expect(NavigationModel.isWithinArrivalDistance(coordinate: within150m, destination: destination, remainingDistanceMeters: .nan))
+        #expect(!NavigationModel.isWithinArrivalDistance(coordinate: outside300m, destination: destination, remainingDistanceMeters: -1))
+
+        let place = Place(id: "arrive-200m", name: "Cafe", address: "", latitude: destination.latitude, longitude: destination.longitude)
+        let model = NavigationModel(destination: place, mode: .driving)
+        var firedArrival = false
+        model.onArrival = { firedArrival = true }
+
+        #expect(!model.evaluateArrivalIfNeeded(coordinate: outside300m, remainingDistanceMeters: 350))
+        #expect(!model.arrived)
+        #expect(!firedArrival)
+
+        #expect(model.evaluateArrivalIfNeeded(coordinate: within150m))
+        #expect(model.arrived)
+        #expect(!model.isPreparing)
+        #expect(firedArrival)
+        model.stop()
+    }
+
     @Test func voiceDefaultsMutedAndRemembersBothChoices() throws {
         let suite = "NavigationVoiceTests.\(UUID().uuidString)"
         let preferences = try #require(UserDefaults(suiteName: suite))

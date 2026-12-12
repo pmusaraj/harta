@@ -44,9 +44,13 @@ targets:
         StadiaMapsAPIKey: $(STADIA_MAPS_API_KEY)
         TomTomAPIKey: $(TOMTOM_API_KEY)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CPSupportsDashboardNavigationScene: true
         UIBackgroundModes: [location, audio]
         CKSharingSupported: true
         ITSAppUsesNonExemptEncryption: false
+        CFBundleURLTypes:
+          - CFBundleURLName: com.musaraj.harta
+            CFBundleURLSchemes: [harta]
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: true
           UISceneConfigurations:
@@ -54,6 +58,10 @@ targets:
               - UISceneClassName: CPTemplateApplicationScene
                 UISceneConfigurationName: CarPlay
                 UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).CarPlaySceneDelegate
+            CPTemplateApplicationDashboardSceneSessionRoleApplication:
+              - UISceneClassName: CPTemplateApplicationDashboardScene
+                UISceneConfigurationName: CarPlayDashboard
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).CarPlayDashboardSceneDelegate
             UIWindowSceneSessionRoleApplication:
               - UISceneConfigurationName: Default
                 UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SharingSceneDelegate

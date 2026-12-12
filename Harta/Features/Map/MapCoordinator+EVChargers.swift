@@ -51,6 +51,9 @@ extension MapCoordinator {
             for spec in Self.liveEVLayerSpecs {
                 removeLiveEVLayer(id: spec.layerID, sourceID: spec.sourceID, from: style)
             }
+            if rendersUserLocationInStyleLayer {
+                bringUserLocationLayerToFront(in: style)
+            }
             return
         }
 
@@ -66,6 +69,9 @@ extension MapCoordinator {
                 higherLayerIDs: higherLayerIDs,
                 in: style
             )
+        }
+        if rendersUserLocationInStyleLayer {
+            bringUserLocationLayerToFront(in: style)
         }
     }
 

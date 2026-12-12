@@ -9,6 +9,8 @@ final class MapCoordinator: NSObject, @preconcurrency MLNMapViewDelegate {
     var onDeselect: (() -> Void)?
     var onPan: (() -> Void)?
     var fitsRouteCamera = true
+    var rendersUserLocationInStyleLayer = false
+    private(set) var userLocationCoordinate: CLLocationCoordinate2D?
     var overlaySelection = 0
     var isDarkStyle = false
     var liveEVStations: [EVStationAvailability] = []
@@ -63,6 +65,9 @@ final class MapCoordinator: NSObject, @preconcurrency MLNMapViewDelegate {
         stepID = nil
         lastRouteProgressVersion = nil
         if let routeDirections { updateRoute(on: mapView, directions: routeDirections, animated: false) }
+        if rendersUserLocationInStyleLayer {
+            updateUserLocationLayer(on: mapView, coordinate: userLocationCoordinate)
+        }
     }
 
     func mapViewDidFinishLoadingMap(_ mapView: MLNMapView) {
@@ -128,6 +133,10 @@ final class MapCoordinator: NSObject, @preconcurrency MLNMapViewDelegate {
         return MLNAnnotationImage(image: image, reuseIdentifier: identifier)
     }
 
+    func setUserLocationCoordinate(_ coordinate: CLLocationCoordinate2D?) {
+        userLocationCoordinate = coordinate
+    }
+
     func updateAnnotations(on map: MLNMapView, selected: Place?, user: CLLocationCoordinate2D?, isDark: Bool,
                            saved: [Place] = []) {
         let appearanceChanged = usesDarkMarkers != isDark
@@ -162,7 +171,14 @@ final class MapCoordinator: NSObject, @preconcurrency MLNMapViewDelegate {
                 map.addAnnotation(annotation)
             }
         }
-        if let user {
+        userLocationCoordinate = user
+        if rendersUserLocationInStyleLayer {
+            if let locationAnnotation {
+                map.removeAnnotation(locationAnnotation)
+                self.locationAnnotation = nil
+            }
+            updateUserLocationLayer(on: map, coordinate: user)
+        } else if let user {
             if let locationAnnotation {
                 if locationAnnotation.coordinate.latitude != user.latitude || locationAnnotation.coordinate.longitude != user.longitude {
                     locationAnnotation.coordinate = user

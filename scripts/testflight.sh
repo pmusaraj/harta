@@ -79,6 +79,8 @@ if not info.get("CKSharingSupported"):
 scenes = info.get("UIApplicationSceneManifest", {}).get("UISceneConfigurations", {})
 if "CPTemplateApplicationSceneSessionRoleApplication" not in scenes:
     sys.exit("Archive rejected: CarPlay navigation scene configuration is missing.")
+if not info.get("CPSupportsDashboardNavigationScene") or "CPTemplateApplicationDashboardSceneSessionRoleApplication" not in scenes:
+    sys.exit("Archive rejected: CarPlay Dashboard scene configuration is missing.")
 raw_entitlements = subprocess.check_output(
     ["codesign", "-d", "--entitlements", "-", "--xml", str(app_path)],
     stderr=subprocess.DEVNULL,
@@ -94,7 +96,7 @@ if other_carplay:
     sys.exit(f"Archive rejected: conflicting CarPlay entitlements present: {', '.join(other_carplay)}")
 print(
     f"Archive verified: Stadia key present, TomTom key {'present' if has_tomtom else 'not configured'}, "
-    "CloudKit sharing enabled, CarPlay navigation scene present, and com.apple.developer.carplay-maps entitlement signed. Key values hidden."
+    "CloudKit sharing enabled, CarPlay navigation and CarPlay Dashboard scenes present, and com.apple.developer.carplay-maps entitlement signed. Key values hidden."
 )
 PYVERIFY
 

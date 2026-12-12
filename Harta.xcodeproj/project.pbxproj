@@ -57,6 +57,7 @@
 		495FFA0E15CA782AE05F6FCB /* harta-everyday-light.json in Resources */ = {isa = PBXBuildFile; fileRef = 3DE22D5226E17D7E86143F03 /* harta-everyday-light.json */; };
 		4E04F3C2161F7E2FE9905487 /* EVStationAvailability.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57837B2E36FA00653171D08C /* EVStationAvailability.swift */; };
 		4E83B8CC145DD83037885AB7 /* SpeechEngineStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD89C9157E3C8D9906B9B367 /* SpeechEngineStore.swift */; };
+		519EB2DB8E53350B6BC2BBFE /* CarPlayDashboardSceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE3CC50EA8AEF8F848593683 /* CarPlayDashboardSceneDelegate.swift */; };
 		5335DE8509A004DAFB5CAB51 /* MapCanvas.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A5C32ABA2C35A7EFD75F25C /* MapCanvas.swift */; };
 		53678832DBE40CB007E25101 /* PositronLicense.txt in Resources */ = {isa = PBXBuildFile; fileRef = 051B118471246F063F539B09 /* PositronLicense.txt */; };
 		55170380C6E8299E5F041BF4 /* SearchPlaceRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49874165E2C8A1328D5AFE78 /* SearchPlaceRow.swift */; };
@@ -321,6 +322,7 @@
 		CA12A390CD0B1AFB07BA5DB8 /* LocationFix.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationFix.swift; sourceTree = "<group>"; };
 		CB588D104CA292AEAB304C1A /* CarPlayTemplateCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarPlayTemplateCoordinator.swift; sourceTree = "<group>"; };
 		CBDE8D31475D6C36258B3491 /* AppleVoiceCommandExtractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleVoiceCommandExtractor.swift; sourceTree = "<group>"; };
+		CE3CC50EA8AEF8F848593683 /* CarPlayDashboardSceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarPlayDashboardSceneDelegate.swift; sourceTree = "<group>"; };
 		D08B71AB5DD7E99575C7BCC9 /* ControlledRouteService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlledRouteService.swift; sourceTree = "<group>"; };
 		D1136A53386210F2A75826A8 /* MapLayersSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapLayersSheet.swift; sourceTree = "<group>"; };
 		D4A4C29E3491068A4A4A5593 /* MapSearchBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapSearchBar.swift; sourceTree = "<group>"; };
@@ -501,6 +503,7 @@
 		7F6C5455856A448EE06BA297 /* CarPlay */ = {
 			isa = PBXGroup;
 			children = (
+				CE3CC50EA8AEF8F848593683 /* CarPlayDashboardSceneDelegate.swift */,
 				50B9CBF1A949669F54C3F250 /* CarPlayMapViewController.swift */,
 				1F5D311DCB5416AADF864ED2 /* CarPlayNavigationFormatting.swift */,
 				C682876286E29784BFFFAC0E /* CarPlaySceneDelegate.swift */,
@@ -914,6 +917,7 @@
 				C92CC36A7EBD8972F3DA9F5A /* AppleSpeechTranscriber.swift in Sources */,
 				AE70F8B7E13A9DFB4A4E0785 /* AppleVoiceCommandExtractor.swift in Sources */,
 				983068EAD62944CB837B7CE8 /* BasicVoiceCommandParser.swift in Sources */,
+				519EB2DB8E53350B6BC2BBFE /* CarPlayDashboardSceneDelegate.swift in Sources */,
 				DBE6858347301D9467974597 /* CarPlayMapViewController.swift in Sources */,
 				DE09CE547BE4D036FEEDB954 /* CarPlayNavigationFormatting.swift in Sources */,
 				687D6935A096B9E73D1ABC8B /* CarPlaySceneDelegate.swift in Sources */,

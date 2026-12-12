@@ -207,4 +207,113 @@ struct CarPlayTests {
         #expect(CarPlayNavigationFormatting.voiceControlStateID(for: nil, isSearching: true) == .processing)
         #expect(CarPlayNavigationFormatting.voiceControlStateID(for: nil, isSearching: false) == .preparing)
     }
+
+    @MainActor
+    @Test func navigationSessionAutoEndsWithin200MetresAndRecordsArrival() {
+        let session = NavigationSession.shared
+        session.stop()
+        defer { session.stop() }
+
+        let dest = Place(id: "carplay-200m", name: "Destination", address: "123 Main", latitude: 45.5000, longitude: -73.5700)
+        let nav = session.start(destination: dest, mode: .driving)
+        #expect(session.isNavigating)
+        #expect(session.lastArrival == nil)
+
+        #expect(!nav.evaluateArrivalIfNeeded(coordinate: CLLocationCoordinate2D(latitude: 45.5030, longitude: -73.5700), remainingDistanceMeters: 350))
+        #expect(session.isNavigating)
+
+        #expect(nav.evaluateArrivalIfNeeded(coordinate: CLLocationCoordinate2D(latitude: 45.5012, longitude: -73.5700), remainingDistanceMeters: 180))
+        #expect(nav.arrived)
+        #expect(!session.isNavigating)
+        #expect(session.activeNavigation == nil)
+        #expect(session.lastArrival == NavigationSession.ArrivalEvent(navigationID: nav.id, destination: dest))
+    }
+
+    @MainActor
+    @Test func usesExpectedNavigationZoomAndEVToggleButtonImages() throws {
+        #expect(CarPlayMapViewController.defaultNavigationZoom == 14.5)
+
+        let inactive = CarPlayNavigationFormatting.evToggleBarButtonImage(isActive: false)
+        let active = CarPlayNavigationFormatting.evToggleBarButtonImage(isActive: true)
+        #expect(inactive.cgImage != nil || inactive.isSymbolImage)
+        #expect(active.cgImage != nil)
+        #expect(active.size == CGSize(width: 28, height: 28))
+        #expect(active.renderingMode == .alwaysOriginal)
+        #expect(try #require(inactive.pngData()) != #require(active.pngData()))
+    }
+
+    @Test func parsesCarPlayDashboardLaunchURLs() throws {
+        #expect(CarPlayNavigationFormatting.CarPlayLaunchAction.from(url: CarPlayNavigationFormatting.CarPlayLaunchAction.voice.url) == .voice)
+        #expect(CarPlayNavigationFormatting.CarPlayLaunchAction.from(url: CarPlayNavigationFormatting.CarPlayLaunchAction.search.url) == .search)
+        #expect(CarPlayNavigationFormatting.CarPlayLaunchAction.from(url: CarPlayNavigationFormatting.CarPlayLaunchAction.navigate.url) == .navigate)
+
+        let uppercase = try #require(URL(string: "HARTA://CarPlay/VOICE/"))
+        #expect(CarPlayNavigationFormatting.CarPlayLaunchAction.from(url: uppercase) == .voice)
+
+        let wrongHost = try #require(URL(string: "harta://other/voice"))
+        #expect(CarPlayNavigationFormatting.CarPlayLaunchAction.from(url: wrongHost) == nil)
+
+        let wrongScheme = try #require(URL(string: "https://example.com/carplay/voice"))
+        #expect(CarPlayNavigationFormatting.CarPlayLaunchAction.from(url: wrongScheme) == nil)
+
+        let unknownAction = try #require(URL(string: "harta://carplay/unknown"))
+        #expect(CarPlayNavigationFormatting.CarPlayLaunchAction.from(url: unknownAction) == nil)
+    }
+
+    @MainActor
+    @Test func buildsCarPlayDashboardShortcutsWithinCarPlayLimits() {
+        let home = Place(id: "home-id", name: "Apartment", address: "100 Main St", latitude: 45.50, longitude: -73.57, savedIcon: SavedPlaceIcon.home.rawValue)
+        let work = Place(id: "work-id", name: "Studio", address: "200 Peel St", latitude: 45.51, longitude: -73.56, savedIcon: SavedPlaceIcon.work.rawValue)
+
+        let sets: [([Place], [String])] = [
+            ([], ["Voice Search", "Search"]),
+            ([home], ["Home", "Voice Search"]),
+            ([home, work], ["Home", "Work"]),
+        ]
+
+        for (places, expectedTitles) in sets {
+            let buttons = CarPlayNavigationFormatting.dashboardButtons(
+                places: places,
+                onNavigate: { _ in },
+                onOpenAction: { _ in }
+            )
+            #expect(buttons.count <= 2)
+            #expect(buttons.compactMap(\.titleVariants.first) == expectedTitles)
+            for button in buttons {
+                #expect(!button.titleVariants.isEmpty)
+                #expect(!(button.titleVariants.first?.isEmpty ?? true))
+                #expect(button.image.size.width <= 30)
+                #expect(button.image.size.height <= 30)
+                #expect(button.image.renderingMode == .alwaysOriginal)
+                #expect(button.image.cgImage != nil)
+            }
+        }
+    }
+
+    @MainActor
+    @Test func computesFullScreenAndDashboardNavigationInsets() {
+        let fullBounds = CGRect(x: 0, y: 0, width: 800, height: 480)
+        #expect(CarPlayMapViewController.navigationContentInset(for: fullBounds, isNavigating: false, isDashboard: false) == .zero)
+        #expect(CarPlayMapViewController.navigationContentInset(for: fullBounds, isNavigating: false, isDashboard: true) == .zero)
+
+        let fullNav = CarPlayMapViewController.navigationContentInset(for: fullBounds, isNavigating: true, isDashboard: false)
+        #expect(fullNav.left > 0)
+        #expect(fullNav.top > 0)
+
+        let dashboardBounds = CGRect(x: 0, y: 0, width: 400, height: 300)
+        let dashboardNav = CarPlayMapViewController.navigationContentInset(for: dashboardBounds, isNavigating: true, isDashboard: true)
+        #expect(dashboardNav.left == 0)
+        #expect(abs(dashboardNav.top - dashboardBounds.height * 0.35) < 0.001)
+    }
+
+    @Test func infoPlistDeclaresCarPlayDashboardScene() throws {
+        let supportsDashboard = Bundle.main.object(forInfoDictionaryKey: "CPSupportsDashboardNavigationScene") as? Bool
+        #expect(supportsDashboard == true)
+
+        let manifest = try #require(Bundle.main.object(forInfoDictionaryKey: "UIApplicationSceneManifest") as? [String: Any])
+        let configurations = try #require(manifest["UISceneConfigurations"] as? [String: Any])
+        let dashboardConfigs = try #require(configurations["CPTemplateApplicationDashboardSceneSessionRoleApplication"] as? [[String: Any]])
+        #expect(!dashboardConfigs.isEmpty)
+        #expect(dashboardConfigs.first?["UISceneClassName"] as? String == "CPTemplateApplicationDashboardScene")
+    }
 }

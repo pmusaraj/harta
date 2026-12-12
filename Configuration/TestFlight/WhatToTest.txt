@@ -1,9 +1,9 @@
-This build adds live EV charger availability, iOS 26 Liquid Glass map controls, a refreshed Deep Petrol palette with solid 24 pt saved pins, and keeps your current-location dot above all other icons.
+This build adds CarPlay turn-by-turn navigation and CarPlay Dashboard support, on-device voice search on iPhone and CarPlay (with optional Parakeet and Cohere Transcribe 2 Nano models in Settings), direct on-map EV charger toggling, and heading-up navigation with automatic arrival completion.
 
-• Try live EV availability: turn on EV chargers in Layers, then tap any charger or tap Check availability (or Find live chargers nearby inside Layers). Green pins show available ports; grey pins indicate full, offline, or unchecked stations.
-• Check the updated map buttons: wide Search places bar at the bottom-left, Saved pill beside it, grouped Layers + Location pill on the right with an active-layer badge, and compact circular Settings button at top-right.
-• Verify that the blue current-location dot renders on top of nearby EV, parking, and saved place markers without blocking taps.
-• Search for a place and try walking, cycling, and driving directions. Save a place or dropped pin, touch and hold its name in place details to rename it, and verify custom names, icons, and colours survive relaunch.
-• In Settings → Shared map, test two-way shared-map editing with a second iCloud account (view-only vs. can-edit permissions, offline edits, and Sync now).
+• CarPlay navigation & Dashboard: Connect CarPlay (or open the CarPlay Simulator) to search, use Voice Search, toggle nearby EV chargers around your location, start turn-by-turn guidance with heading-up orientation and 200 m auto-arrival, and view Harta alongside Now Playing in the split-screen CarPlay Dashboard with Home/Work/Voice Search/Search shortcuts.
+• Voice search: Tap the microphone in the Search bar on iPhone or in CarPlay. In Settings → Voice search, keep built-in Apple Speech or optionally download Parakeet (~220 MB) or Cohere Transcribe 2 Nano (~505 MB) to run on device.
+• EV chargers: Tap the plug icon button to load nearby stations directly on the map (or toggle live EV markers around you in CarPlay) with color-coded connector availability.
+• Navigation: Driving turns follow your heading on both iPhone and CarPlay, completed segments fade to 50% opacity, the map auto-recenters after 10 seconds if panned, and trips end automatically within 200 metres of the destination.
+• Shared maps: In Settings → Shared map, test two-way shared-map editing with a second iCloud account (view-only vs. can-edit permissions, offline edits, and Sync now).
 
 Maps, search, and routing require internet access; live EV status uses TomTom when requested. Navigation voice guidance starts muted. Please include steps and a screenshot when reporting an issue through TestFlight.

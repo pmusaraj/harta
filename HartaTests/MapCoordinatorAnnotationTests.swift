@@ -86,6 +86,56 @@ struct MapCoordinatorAnnotationTests {
         #expect(clearedUserAnnotations.isEmpty)
     }
 
+    @Test func styleLayerUserLocationSkipsAnnotationViewsAndRendersPuckImage() throws {
+        let model = MapModel()
+        let coordinator = MapCoordinator(model: model) { _ in }
+        coordinator.rendersUserLocationInStyleLayer = true
+        let mapView = MLNMapView(frame: CGRect(x: 0, y: 0, width: 320, height: 240))
+        mapView.delegate = coordinator
+
+        let userCoord = CLLocationCoordinate2D(latitude: 45.5088, longitude: -73.554)
+        let savedPlace = Place(
+            id: "saved-home",
+            name: "Home",
+            address: "100 Rue Peel",
+            latitude: 45.509,
+            longitude: -73.555,
+            savedIcon: SavedPlaceIcon.home.rawValue,
+            savedTint: SavedPlaceTint.teal.rawValue
+        )
+
+        coordinator.updateAnnotations(
+            on: mapView,
+            selected: nil,
+            user: userCoord,
+            isDark: false,
+            saved: [savedPlace]
+        )
+
+        let annotations = mapView.annotations ?? []
+        #expect(annotations.filter { !($0 is PlaceMapAnnotation) }.isEmpty)
+        #expect(annotations.compactMap { $0 as? PlaceMapAnnotation }.count == 1)
+        #expect(coordinator.userLocationCoordinate?.latitude == userCoord.latitude)
+        #expect(coordinator.userLocationCoordinate?.longitude == userCoord.longitude)
+
+        coordinator.updateAnnotations(
+            on: mapView,
+            selected: nil,
+            user: nil,
+            isDark: true,
+            saved: [savedPlace]
+        )
+        #expect(coordinator.userLocationCoordinate == nil)
+        #expect((mapView.annotations ?? []).filter { !($0 is PlaceMapAnnotation) }.isEmpty)
+
+        for dark in [false, true] {
+            let puck = MapCoordinator.renderUserLocationImage(dark: dark)
+            #expect(puck.size == CGSize(width: 36, height: 36))
+            #expect(puck.renderingMode == .alwaysOriginal)
+            #expect(puck.cgImage != nil)
+        }
+    }
+
     @Test func solid24PointSavedMarkersRenderForAllTintsAndStates() throws {
         var darkFillHexes: Set<String> = []
         var lightFillHexes: Set<String> = []

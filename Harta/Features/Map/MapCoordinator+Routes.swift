@@ -86,6 +86,9 @@ extension MapCoordinator {
         routeID = route?.id
         stepID = selectedStep?.id
         lastRouteProgressVersion = progressVersion
+        if rendersUserLocationInStyleLayer {
+            bringUserLocationLayerToFront(in: style)
+        }
 
         guard fitsRouteCamera, let route, lastRouteCameraRequest != directions.cameraRequest else { return }
         lastRouteCameraRequest = directions.cameraRequest

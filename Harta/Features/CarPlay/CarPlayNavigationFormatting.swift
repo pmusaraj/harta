@@ -5,6 +5,113 @@ import UIKit
 
 /// Formats Harta routes, EV stations, and Ferrostar navigation updates into CarPlay model objects.
 enum CarPlayNavigationFormatting {
+    enum CarPlayLaunchAction: String, Sendable, Equatable {
+        case voice
+        case search
+        case navigate
+
+        var url: URL {
+            AppConfiguration.url("harta://carplay/\(rawValue)")
+        }
+
+        static func from(url: URL) -> CarPlayLaunchAction? {
+            guard url.scheme?.lowercased() == "harta",
+                  url.host()?.lowercased() == "carplay" else {
+                return nil
+            }
+            let action = url.pathComponents.dropFirst().first?.lowercased() ?? ""
+            return CarPlayLaunchAction(rawValue: action)
+        }
+    }
+
+    static func dashboardShortcutImage(symbol: String, tint: UIColor = HartaColors.accentUI) -> UIImage {
+        let size = CGSize(width: 30, height: 30)
+        let image = UIGraphicsImageRenderer(size: size).image { _ in
+            tint.setFill()
+            UIBezierPath(ovalIn: CGRect(origin: .zero, size: size)).fill()
+
+            let config = UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
+            if let icon = UIImage(systemName: symbol, withConfiguration: config)?
+                .withTintColor(.white, renderingMode: .alwaysOriginal) {
+                let maxSide: CGFloat = 18
+                let scale = min(1, maxSide / max(icon.size.width, icon.size.height))
+                let iconSize = CGSize(width: icon.size.width * scale, height: icon.size.height * scale)
+                icon.draw(in: CGRect(
+                    x: (size.width - iconSize.width) / 2,
+                    y: (size.height - iconSize.height) / 2,
+                    width: iconSize.width,
+                    height: iconSize.height
+                ))
+            }
+        }
+        return image.withRenderingMode(.alwaysOriginal)
+    }
+
+    @MainActor
+    static func dashboardButtons(
+        places: [Place],
+        onNavigate: @escaping @MainActor @Sendable (Place) -> Void,
+        onOpenAction: @escaping @MainActor @Sendable (CarPlayLaunchAction) -> Void
+    ) -> [CPDashboardButton] {
+        let homePlace = places.first {
+            $0.icon == .home || VoiceCommand.normalized($0.name) == "home"
+        }
+        let workPlace = places.first {
+            $0.id != homePlace?.id && ($0.icon == .work || VoiceCommand.normalized($0.name) == "work")
+        }
+
+        var buttons: [CPDashboardButton] = []
+        if let home = homePlace {
+            buttons.append(
+                CPDashboardButton(
+                    titleVariants: ["Home"],
+                    subtitleVariants: home.address.isEmpty ? [] : [home.address],
+                    image: dashboardShortcutImage(symbol: "house.fill"),
+                    handler: { _ in
+                        Task { @MainActor in onNavigate(home) }
+                    }
+                )
+            )
+        }
+        if let work = workPlace {
+            buttons.append(
+                CPDashboardButton(
+                    titleVariants: ["Work"],
+                    subtitleVariants: work.address.isEmpty ? [] : [work.address],
+                    image: dashboardShortcutImage(symbol: "briefcase.fill"),
+                    handler: { _ in
+                        Task { @MainActor in onNavigate(work) }
+                    }
+                )
+            )
+        }
+        if buttons.count < 2 {
+            buttons.append(
+                CPDashboardButton(
+                    titleVariants: ["Voice Search", "Voice"],
+                    subtitleVariants: [],
+                    image: dashboardShortcutImage(symbol: "mic.fill"),
+                    handler: { _ in
+                        Task { @MainActor in onOpenAction(.voice) }
+                    }
+                )
+            )
+        }
+        if buttons.count < 2 {
+            buttons.append(
+                CPDashboardButton(
+                    titleVariants: ["Search"],
+                    subtitleVariants: [],
+                    image: dashboardShortcutImage(symbol: "magnifyingglass"),
+                    handler: { _ in
+                        Task { @MainActor in onOpenAction(.search) }
+                    }
+                )
+            )
+        }
+        return Array(buttons.prefix(2))
+    }
+
     static func travelEstimates(
         distanceMeters: Double,
         durationSeconds: Double,
@@ -110,6 +217,34 @@ enum CarPlayNavigationFormatting {
             parts.append(NavigationModel.distance(distanceMeters))
         }
         return parts.joined(separator: " · ")
+    }
+
+    static func evToggleBarButtonImage(isActive: Bool) -> UIImage {
+        if !isActive {
+            let config = UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold)
+            return UIImage(systemName: "ev.charger", withConfiguration: config) ?? UIImage()
+        }
+
+        let size = CGSize(width: 28, height: 28)
+        let image = UIGraphicsImageRenderer(size: size).image { _ in
+            HartaColors.accentUI.setFill()
+            UIBezierPath(ovalIn: CGRect(origin: .zero, size: size)).fill()
+
+            let config = UIImage.SymbolConfiguration(pointSize: 14, weight: .semibold)
+            if let icon = UIImage(systemName: "ev.charger.fill", withConfiguration: config)?
+                .withTintColor(.white, renderingMode: .alwaysOriginal) {
+                let maxSide: CGFloat = 18
+                let scale = min(1, maxSide / max(icon.size.width, icon.size.height))
+                let iconSize = CGSize(width: icon.size.width * scale, height: icon.size.height * scale)
+                icon.draw(in: CGRect(
+                    x: (size.width - iconSize.width) / 2,
+                    y: (size.height - iconSize.height) / 2,
+                    width: iconSize.width,
+                    height: iconSize.height
+                ))
+            }
+        }
+        return image.withRenderingMode(.alwaysOriginal)
     }
 
     static func evStationStatusImage(for station: EVStationAvailability) -> UIImage {

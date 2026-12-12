@@ -21,6 +21,7 @@ final class NavigationModel: Identifiable {
     private(set) var errorMessage: String?
     private(set) var gpsMessage: String?
     var followsLocation = true
+    @ObservationIgnored var onArrival: (@MainActor () -> Void)?
     @ObservationIgnored private var core: FerrostarCore?
     @ObservationIgnored private var provider: NavigationLocationProvider?
     @ObservationIgnored private var stateTask: Task<Void, Never>?
@@ -132,6 +133,28 @@ final class NavigationModel: Identifiable {
         return "\((meters / 1000).formatted(.number.precision(.fractionLength(1)))) km"
     }
 
+    nonisolated static let arrivalDistanceThresholdMeters: Double = 200
+
+    nonisolated static func isWithinArrivalDistance(
+        coordinate: CLLocationCoordinate2D?,
+        destination: CLLocationCoordinate2D,
+        remainingDistanceMeters: Double? = nil,
+        thresholdMeters: Double = arrivalDistanceThresholdMeters
+    ) -> Bool {
+        if let remainingDistanceMeters, remainingDistanceMeters.isFinite, remainingDistanceMeters >= 0,
+           remainingDistanceMeters <= thresholdMeters {
+            return true
+        }
+        guard let coordinate,
+              CLLocationCoordinate2DIsValid(coordinate),
+              CLLocationCoordinate2DIsValid(destination) else {
+            return false
+        }
+        let current = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
+        let target = CLLocation(latitude: destination.latitude, longitude: destination.longitude)
+        return current.distance(from: target) <= thresholdMeters
+    }
+
     nonisolated static func angularDifference(_ a: CLLocationDirection, _ b: CLLocationDirection) -> CLLocationDirection {
         let diff = abs((a - b).truncatingRemainder(dividingBy: 360))
         return min(diff, 360 - diff)
@@ -207,10 +230,12 @@ final class NavigationModel: Identifiable {
         location.onLocation = { [weak self] fix in
             guard let self, token == self.generation else { return }
             self.lastFixAt = .now; self.gpsMessage = nil
-            self.coordinate = fix.coordinates.clLocationCoordinate2D
+            let nextCoordinate = fix.coordinates.clLocationCoordinate2D
+            self.coordinate = nextCoordinate
             if let degrees = fix.courseOverGround?.degrees {
                 self.course = CLLocationDirection(degrees)
             }
+            if self.evaluateArrivalIfNeeded(coordinate: nextCoordinate) { return }
             if self.core == nil && !self.requestingRoute { self.prepare(from: fix, token: token) }
         }
         location.startUpdating()
@@ -311,9 +336,13 @@ final class NavigationModel: Identifiable {
                     }
                 }
                 if case .complete = state.tripState {
-                    self.arrived = true
-                    self.updateDrivingTrajectoryProgress(at: self.coordinate, arrived: true)
-                    self.finishTracking()
+                    self.completeArrival()
+                    return
+                } else if self.evaluateArrivalIfNeeded(
+                    coordinate: self.coordinate,
+                    remainingDistanceMeters: state.currentProgress?.distanceRemaining
+                ) {
+                    return
                 }
                 if !self.offRoute && !self.rerouting { self.errorMessage = nil }
             }
@@ -373,6 +402,31 @@ final class NavigationModel: Identifiable {
             map.locate(coordinate, direction: course)
         }
     }
+    @discardableResult
+    func evaluateArrivalIfNeeded(coordinate: CLLocationCoordinate2D?, remainingDistanceMeters: Double? = nil) -> Bool {
+        guard !arrived else { return true }
+        guard Self.isWithinArrivalDistance(
+            coordinate: coordinate,
+            destination: destination.coordinate,
+            remainingDistanceMeters: remainingDistanceMeters
+        ) else {
+            return false
+        }
+        completeArrival()
+        return true
+    }
+
+    private func completeArrival() {
+        guard !arrived else { return }
+        arrived = true
+        isPreparing = false
+        updateDrivingTrajectoryProgress(at: coordinate, arrived: true)
+        core?.stopNavigation()
+        core = nil
+        finishTracking()
+        onArrival?()
+    }
+
     private func finishTracking() {
         watchdog?.cancel(); watchdog = nil
         provider?.stopUpdating()

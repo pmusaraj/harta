@@ -6,18 +6,35 @@ import UIKit
 /// Hosts the MapLibre map view inside CarPlay's `CPWindow` and mirrors Harta's styles, routes, and live EV pins.
 @MainActor
 final class CarPlayMapViewController: UIViewController {
+    static let defaultNavigationZoom: Double = 14.5
+
+    private let isDashboard: Bool
     private let mapModel = MapModel()
     private let directionsModel = DirectionsModel()
-    private lazy var coordinator = MapCoordinator(model: mapModel) { _ in }
+    private lazy var coordinator: MapCoordinator = {
+        let coordinator = MapCoordinator(model: mapModel) { _ in }
+        coordinator.rendersUserLocationInStyleLayer = true
+        return coordinator
+    }()
     private var mapView: MLNMapView?
     private var selectedPlace: Place?
     private var userCoordinate: CLLocationCoordinate2D?
     private var liveEVStations: [EVStationAvailability] = []
     private var showEVLayer = false
     private var isNavigating = false
-    private var navigationZoom: Double = 16.5
+    private var navigationZoom: Double = CarPlayMapViewController.defaultNavigationZoom
     private var lastAppliedStyleURL: URL?
     private var defaultsObserver: NSObjectProtocol?
+
+    init(isDashboard: Bool = false) {
+        self.isDashboard = isDashboard
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        nil
+    }
 
     var centerCoordinate: CLLocationCoordinate2D {
         mapView?.centerCoordinate ?? CLLocationCoordinate2D(latitude: mapModel.latitude, longitude: mapModel.longitude)
@@ -36,7 +53,7 @@ final class CarPlayMapViewController: UIViewController {
         lastAppliedStyleURL = initialStyleURL
 
         let view = MLNMapView(frame: view.bounds, styleURL: initialStyleURL)
-        view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.translatesAutoresizingMaskIntoConstraints = false
         view.delegate = coordinator
         view.setCenter(
             CLLocationCoordinate2D(latitude: mapModel.latitude, longitude: mapModel.longitude),
@@ -51,6 +68,12 @@ final class CarPlayMapViewController: UIViewController {
         view.automaticallyAdjustsContentInset = false
 
         self.view.addSubview(view)
+        NSLayoutConstraint.activate([
+            view.leadingAnchor.constraint(equalTo: self.view.leadingAnchor),
+            view.trailingAnchor.constraint(equalTo: self.view.trailingAnchor),
+            view.topAnchor.constraint(equalTo: self.view.topAnchor),
+            view.bottomAnchor.constraint(equalTo: self.view.bottomAnchor),
+        ])
         mapView = view
 
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (controller: CarPlayMapViewController, _) in
@@ -69,6 +92,12 @@ final class CarPlayMapViewController: UIViewController {
         renderCurrentOverlaysAndAnnotations()
     }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        applyNavigationContentInsetIfNeeded()
+        renderCurrentOverlaysAndAnnotations()
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         applyNavigationContentInsetIfNeeded()
@@ -78,7 +107,7 @@ final class CarPlayMapViewController: UIViewController {
         guard isNavigating != navigating else { return }
         isNavigating = navigating
         if navigating {
-            navigationZoom = 16.5
+            navigationZoom = Self.defaultNavigationZoom
             applyNavigationContentInsetIfNeeded()
         } else {
             applyNavigationContentInsetIfNeeded()
@@ -232,11 +261,21 @@ final class CarPlayMapViewController: UIViewController {
 
     // MARK: - Private
 
+    static func navigationContentInset(for bounds: CGRect, isNavigating: Bool, isDashboard: Bool) -> UIEdgeInsets {
+        guard isNavigating, bounds.width > 0, bounds.height > 0 else { return .zero }
+        if isDashboard {
+            return UIEdgeInsets(top: bounds.height * 0.35, left: 0, bottom: 0, right: 0)
+        }
+        return UIEdgeInsets(top: bounds.height * 0.56, left: bounds.width * 0.52, bottom: 0, right: 0)
+    }
+
     private func applyNavigationContentInsetIfNeeded() {
         guard let mapView, mapView.bounds.width > 0, mapView.bounds.height > 0 else { return }
-        let targetInset = isNavigating
-            ? UIEdgeInsets(top: mapView.bounds.height * 0.56, left: mapView.bounds.width * 0.52, bottom: 0, right: 0)
-            : .zero
+        let targetInset = Self.navigationContentInset(
+            for: mapView.bounds,
+            isNavigating: isNavigating,
+            isDashboard: isDashboard
+        )
         if mapView.contentInset != targetInset {
             mapView.contentInset = targetInset
         }

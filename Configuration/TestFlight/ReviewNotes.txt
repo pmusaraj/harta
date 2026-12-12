@@ -2,9 +2,11 @@ No separate Harta account or login is required for maps, search, saved places, o
 
 To test navigation, allow Precise Location, select a destination, and tap Go. Background location and audio support an active navigation session with the screen locked. Voice guidance starts muted; enable it in navigation. Tap End to finish navigation and stop background tracking.
 
-Voice search requests microphone access and processes speech on device. It is optional; typed search remains available.
+Voice search requests microphone access and processes speech on device. It is optional; typed search remains available. Users may optionally download Parakeet or Cohere Transcribe 2 Nano Core ML models from Hugging Face inside Settings → Voice search; downloaded models run locally on device and can be removed in Settings at any time. No account or login is required.
 
-Live EV charger availability queries TomTom on demand when a tester selects an EV charging station or taps Check availability / Find live chargers nearby while the EV chargers layer is enabled. No account or sign-in is required.
+CarPlay uses com.apple.developer.carplay-maps exclusively (CPWindow draws only the MapLibre map; CPMapTemplate and CPManeuver provide turn-by-turn metadata; CPVoiceControlTemplate handles voice search). CarPlay Dashboard is supported via CPTemplateApplicationDashboardScene and CPDashboardController shortcut buttons alongside system widgets.
+
+Live EV charger availability queries TomTom on demand when a tester selects an EV charging station or taps Check availability / toggles EV chargers on the map. No account or sign-in is required.
 
 To test shared-map editing, use two devices with different active iCloud accounts and this TestFlight build. On device A, save a place, open Settings → Shared map → Share my saved places, and invite device B's iCloud user with editing permission. Open the invitation on device B. Both the owner and invited editor can edit names/icons/colours and add/remove places. Changes sync in both directions. Owners can also invite view-only participants; those participants cannot edit. Keep both apps open or use Sync now. A participant can switch back to personal places without losing them. Sharing does not transmit live location or recent searches.
 

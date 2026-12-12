@@ -2,6 +2,10 @@ import UIKit
 @preconcurrency import MapLibre
 
 extension MapCoordinator {
+    static let userLocationImage = "harta-user-location"
+    static let userLocationSourceID = "harta-user-location-source"
+    static let userLocationLayerID = "harta-user-location-layer"
+
     private static let cachedLightOverlayImages: [String: UIImage] = buildOverlayImages(dark: false)
     private static let cachedDarkOverlayImages: [String: UIImage] = buildOverlayImages(dark: true)
 
@@ -68,7 +72,85 @@ extension MapCoordinator {
                 dark: dark
             )
         }
+        images[Self.userLocationImage] = renderUserLocationImage(dark: dark)
         return images
+    }
+
+    static func renderUserLocationImage(dark: Bool) -> UIImage {
+        let diameter: CGFloat = 36
+        let trait = UITraitCollection(userInterfaceStyle: dark ? .dark : .light)
+        let blue = UIColor.systemBlue.resolvedColor(with: trait)
+        return UIGraphicsImageRenderer(size: CGSize(width: diameter, height: diameter)).image { _ in
+            blue.withAlphaComponent(0.22).setFill()
+            UIBezierPath(ovalIn: CGRect(x: 0, y: 0, width: diameter, height: diameter)).fill()
+
+            if let context = UIGraphicsGetCurrentContext() {
+                context.saveGState()
+                context.setShadow(
+                    offset: CGSize(width: 0, height: 1),
+                    blur: 3,
+                    color: UIColor.black.withAlphaComponent(0.28).cgColor
+                )
+                UIColor.white.setFill()
+                UIBezierPath(ovalIn: CGRect(x: 7, y: 7, width: 22, height: 22)).fill()
+                context.restoreGState()
+            } else {
+                UIColor.white.setFill()
+                UIBezierPath(ovalIn: CGRect(x: 7, y: 7, width: 22, height: 22)).fill()
+            }
+
+            blue.setFill()
+            UIBezierPath(ovalIn: CGRect(x: 10, y: 10, width: 16, height: 16)).fill()
+        }.withRenderingMode(.alwaysOriginal)
+    }
+
+    func updateUserLocationLayer(on map: MLNMapView, coordinate: CLLocationCoordinate2D?) {
+        setUserLocationCoordinate(coordinate)
+        guard let style = map.style else { return }
+        guard rendersUserLocationInStyleLayer, let coordinate, CLLocationCoordinate2DIsValid(coordinate) else {
+            if let layer = style.layer(withIdentifier: Self.userLocationLayerID) {
+                style.removeLayer(layer)
+            }
+            if let source = style.source(withIdentifier: Self.userLocationSourceID) {
+                style.removeSource(source)
+            }
+            return
+        }
+
+        if style.image(forName: Self.userLocationImage) == nil {
+            style.setImage(Self.renderUserLocationImage(dark: isDarkStyle), forName: Self.userLocationImage)
+        }
+
+        let feature = MLNPointFeature()
+        feature.coordinate = coordinate
+
+        let source: MLNShapeSource
+        if let existingSource = style.source(withIdentifier: Self.userLocationSourceID) as? MLNShapeSource {
+            existingSource.shape = feature
+            source = existingSource
+        } else {
+            source = MLNShapeSource(identifier: Self.userLocationSourceID, shape: feature, options: nil)
+            style.addSource(source)
+        }
+
+        if style.layer(withIdentifier: Self.userLocationLayerID) == nil {
+            let layer = MLNSymbolStyleLayer(identifier: Self.userLocationLayerID, source: source)
+            layer.iconImageName = NSExpression(forConstantValue: Self.userLocationImage)
+            layer.iconScale = NSExpression(forConstantValue: 1.0)
+            layer.iconAllowsOverlap = NSExpression(forConstantValue: true)
+            layer.iconIgnoresPlacement = NSExpression(forConstantValue: true)
+            layer.iconPitchAlignment = NSExpression(forConstantValue: "viewport")
+            layer.iconRotationAlignment = NSExpression(forConstantValue: "viewport")
+            style.addLayer(layer)
+        }
+        bringUserLocationLayerToFront(in: style)
+    }
+
+    func bringUserLocationLayerToFront(in style: MLNStyle) {
+        guard let layer = style.layer(withIdentifier: Self.userLocationLayerID),
+              style.layers.last !== layer else { return }
+        style.removeLayer(layer)
+        style.addLayer(layer)
     }
 
     private static func renderMarker(symbol: String, color: UIColor, dark: Bool) -> UIImage {

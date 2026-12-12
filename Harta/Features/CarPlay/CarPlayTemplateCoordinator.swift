@@ -14,6 +14,7 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
     private let searchService: any PlaceSearching
     private let routeService: any RouteProviding
     private let evService: any EVAvailabilityProviding
+    private let evAvailability: MapEVAvailabilityModel
     private let navigationSession = NavigationSession.shared
     private let voiceModel: VoiceCommandModel
     private let voiceSearchModel: SearchModel
@@ -24,12 +25,13 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
     private var lastSyncedManeuverKey = ""
     private var shownArrivalBannerForID: UUID?
     private var followsUserWhileBrowsing = true
+    private var isEVLayerEnabled = false
+    private var lastEVRequestCoordinate: CLLocationCoordinate2D?
     private var lastMapButtonsNavigating: Bool?
-    private var lastBarButtonsState: (Bool, Bool)?
+    private var lastBarButtonsState: (Bool, Bool, Bool)?
 
     private var searchTask: Task<Void, Never>?
     private var previewTask: Task<Void, Never>?
-    private var chargersTask: Task<Void, Never>?
     private var observationTask: Task<Void, Never>?
     private var voiceObservationTask: Task<Void, Never>?
     private var autoRecenterTask: Task<Void, Never>?
@@ -47,6 +49,7 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
         self.searchService = searchService
         self.routeService = routeService
         self.evService = evService
+        self.evAvailability = MapEVAvailabilityModel(service: evService)
         self.voiceModel = VoiceCommandModel()
         self.voiceSearchModel = SearchModel(service: searchService)
         super.init()
@@ -59,7 +62,11 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
         rootMapTemplate.automaticallyHidesNavigationBar = navigationSession.isNavigating
         rootMapTemplate.hidesButtonsWithNavigationBar = false
         updateMapButtons(isNavigating: navigationSession.isNavigating)
-        updateBarButtons(isNavigating: navigationSession.isNavigating, isMuted: navigationSession.activeNavigation?.isMuted ?? true)
+        updateBarButtons(
+            isNavigating: navigationSession.isNavigating,
+            isMuted: navigationSession.activeNavigation?.isMuted ?? true,
+            isEVLayerEnabled: isEVLayerEnabled
+        )
 
         interfaceController?.setRootTemplate(rootMapTemplate, animated: false) { _, _ in }
 
@@ -73,8 +80,8 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
         searchTask = nil
         previewTask?.cancel()
         previewTask = nil
-        chargersTask?.cancel()
-        chargersTask = nil
+        evAvailability.clear()
+        lastEVRequestCoordinate = nil
         observationTask?.cancel()
         observationTask = nil
         autoRecenterTask?.cancel()
@@ -84,6 +91,33 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
         interfaceController?.delegate = nil
         rootMapTemplate.mapDelegate = nil
         mapController.teardown()
+    }
+
+    func handleLaunchAction(_ action: CarPlayNavigationFormatting.CarPlayLaunchAction) {
+        let runAction: @MainActor () -> Void = { [weak self] in
+            guard let self else { return }
+            self.cancelVoiceSearch(dismissTemplate: false)
+            if (self.interfaceController?.templates.count ?? 0) > 1 {
+                self.interfaceController?.popToRootTemplate(animated: false) { _, _ in }
+            }
+            switch action {
+            case .voice:
+                self.presentVoiceSearch()
+            case .search:
+                self.presentSearch()
+            case .navigate:
+                break
+            }
+        }
+        if interfaceController?.presentedTemplate != nil {
+            interfaceController?.dismissTemplate(animated: false) { _, _ in
+                Task { @MainActor in
+                    runAction()
+                }
+            }
+        } else {
+            runAction()
+        }
     }
 
     // MARK: - Chrome Configuration
@@ -135,11 +169,11 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
         rootMapTemplate.mapButtons = [recenterButton, zoomInButton, zoomOutButton]
     }
 
-    private func updateBarButtons(isNavigating: Bool, isMuted: Bool) {
-        if let lastBarButtonsState, lastBarButtonsState == (isNavigating, isMuted) {
+    private func updateBarButtons(isNavigating: Bool, isMuted: Bool, isEVLayerEnabled: Bool) {
+        if let lastBarButtonsState, lastBarButtonsState == (isNavigating, isMuted, isEVLayerEnabled) {
             return
         }
-        lastBarButtonsState = (isNavigating, isMuted)
+        lastBarButtonsState = (isNavigating, isMuted, isEVLayerEnabled)
         rootMapTemplate.automaticallyHidesNavigationBar = isNavigating
 
         if isNavigating {
@@ -159,8 +193,10 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
         let savedButton = CPBarButton(title: "Saved") { [weak self] _ in
             self?.presentSavedPlaces()
         }
-        let chargersButton = CPBarButton(image: symbolImage("ev.charger.fill") ?? UIImage()) { [weak self] _ in
-            self?.presentNearbyChargers()
+        let chargersButton = CPBarButton(
+            image: CarPlayNavigationFormatting.evToggleBarButtonImage(isActive: isEVLayerEnabled)
+        ) { [weak self] _ in
+            self?.toggleEVChargersLayer()
         }
         let voiceButton = CPBarButton(image: symbolImage("mic.fill") ?? UIImage()) { [weak self] _ in
             self?.presentVoiceSearch()
@@ -207,58 +243,37 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
 
     // MARK: - EV Chargers
 
-    private func presentNearbyChargers() {
-        let origin = bestOriginCoordinate()
-        let loadingItem = CPListItem(text: "Checking live availability…", detailText: nil)
-        loadingItem.isEnabled = false
-        let listTemplate = CPListTemplate(title: "EV Chargers", sections: [CPListSection(items: [loadingItem])])
-        interfaceController?.pushTemplate(listTemplate, animated: true) { _, _ in }
-
-        chargersTask?.cancel()
-        let capturedEVService = evService
-        chargersTask = Task { [weak self] in
-            guard let self else { return }
-            do {
-                let stations = try await capturedEVService.nearbyChargers(
-                    latitude: origin.latitude,
-                    longitude: origin.longitude,
-                    radiusMeters: 8_000,
-                    limit: 12
-                )
-                guard !Task.isCancelled else { return }
-                self.mapController.updateLiveEVStations(stations, showEVLayer: true)
-
-                let items: [CPListItem]
-                if stations.isEmpty {
-                    let empty = CPListItem(text: "No EV chargers found nearby", detailText: "Pan the map and try again.")
-                    empty.isEnabled = false
-                    items = [empty]
-                } else {
-                    items = stations.map { station in
-                        let item = CPListItem(
-                            text: station.place.name,
-                            detailText: CarPlayNavigationFormatting.evStationSubtitle(for: station),
-                            image: CarPlayNavigationFormatting.evStationStatusImage(for: station)
-                        )
-                        item.accessoryType = .disclosureIndicator
-                        item.handler = { [weak self] _, completion in
-                            self?.interfaceController?.popToRootTemplate(animated: true) { _, _ in }
-                            self?.previewRoute(to: station.place)
-                            completion()
-                        }
-                        return item
-                    }
-                }
-                listTemplate.updateSections([CPListSection(items: items)])
-            } catch is CancellationError {
-                return
-            } catch {
-                guard !Task.isCancelled else { return }
-                let failed = CPListItem(text: "Couldn’t load chargers", detailText: error.localizedDescription)
-                failed.isEnabled = false
-                listTemplate.updateSections([CPListSection(items: [failed])])
-            }
+    private func toggleEVChargersLayer() {
+        isEVLayerEnabled.toggle()
+        updateBarButtons(
+            isNavigating: navigationSession.isNavigating,
+            isMuted: navigationSession.activeNavigation?.isMuted ?? true,
+            isEVLayerEnabled: isEVLayerEnabled
+        )
+        if isEVLayerEnabled {
+            mapController.updateLiveEVStations(evAvailability.stations, showEVLayer: true)
+            refreshEVChargersAroundUser(force: true)
+        } else {
+            evAvailability.clear()
+            lastEVRequestCoordinate = nil
+            mapController.updateLiveEVStations([], showEVLayer: false)
         }
+    }
+
+    private func refreshEVChargersAroundUser(force: Bool = false) {
+        guard isEVLayerEnabled else { return }
+        let origin = bestOriginCoordinate()
+        let movedFarEnough: Bool
+        if let lastEVRequestCoordinate {
+            let current = CLLocation(latitude: origin.latitude, longitude: origin.longitude)
+            let previous = CLLocation(latitude: lastEVRequestCoordinate.latitude, longitude: lastEVRequestCoordinate.longitude)
+            movedFarEnough = current.distance(from: previous) > 300
+        } else {
+            movedFarEnough = true
+        }
+        guard force || (!evAvailability.isChecking && movedFarEnough) else { return }
+        lastEVRequestCoordinate = origin
+        evAvailability.checkArea(latitude: origin.latitude, longitude: origin.longitude, zoom: mapController.zoomLevel)
     }
 
     // MARK: - Search
@@ -631,7 +646,7 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
         mapController.clearSelection()
         followsUserWhileBrowsing = true
         updateMapButtons(isNavigating: false)
-        updateBarButtons(isNavigating: false, isMuted: true)
+        updateBarButtons(isNavigating: false, isMuted: true, isEVLayerEnabled: isEVLayerEnabled)
     }
 
     // MARK: - Pan & Zoom Delegate
@@ -716,6 +731,10 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
 
     private func trackObservedProperties() {
         _ = locationService.fix?.timestamp
+        _ = navigationSession.lastArrival?.navigationID
+        _ = evAvailability.stations.count
+        _ = evAvailability.lastCheckedCoordinate?.latitude
+        _ = evAvailability.lastCheckedCoordinate?.longitude
         if let nav = navigationSession.activeNavigation {
             _ = nav.id
             _ = nav.isPreparing
@@ -739,21 +758,35 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
     }
 
     private func syncStateToCarPlay() {
+        if isEVLayerEnabled {
+            mapController.updateLiveEVStations(evAvailability.stations, showEVLayer: true)
+            refreshEVChargersAroundUser(force: false)
+        } else {
+            mapController.updateLiveEVStations([], showEVLayer: false)
+        }
+
         guard let nav = navigationSession.activeNavigation else {
             autoRecenterTask?.cancel()
             autoRecenterTask = nil
-            if currentCarPlayNavigationID != nil {
-                activeCPNavigationSession?.cancelTrip()
+            var arrivedEvent: NavigationSession.ArrivalEvent?
+            if let activeID = currentCarPlayNavigationID {
+                if let event = navigationSession.lastArrival, event.navigationID == activeID {
+                    arrivedEvent = event
+                    activeCPNavigationSession?.finishTrip()
+                } else {
+                    activeCPNavigationSession?.cancelTrip()
+                }
                 activeCPNavigationSession = nil
                 currentCarPlayNavigationID = nil
                 lastSyncedManeuverKey = ""
                 shownArrivalBannerForID = nil
                 mapController.showRoute(nil, fitBounds: false)
                 mapController.clearSelection()
+                followsUserWhileBrowsing = true
             }
             mapController.setNavigating(false)
             updateMapButtons(isNavigating: false)
-            updateBarButtons(isNavigating: false, isMuted: true)
+            updateBarButtons(isNavigating: false, isMuted: true, isEVLayerEnabled: isEVLayerEnabled)
             if let fix = locationService.fix {
                 if followsUserWhileBrowsing {
                     mapController.locate(fix.coordinate, animated: true)
@@ -761,12 +794,15 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
                     mapController.updateUserLocation(fix.coordinate)
                 }
             }
+            if let arrivedEvent {
+                presentArrivalAlert(for: arrivedEvent.destination)
+            }
             return
         }
 
         mapController.setNavigating(true)
         updateMapButtons(isNavigating: true)
-        updateBarButtons(isNavigating: true, isMuted: nav.isMuted)
+        updateBarButtons(isNavigating: true, isMuted: nav.isMuted, isEVLayerEnabled: isEVLayerEnabled)
 
         if currentCarPlayNavigationID != nav.id {
             rootMapTemplate.hideTripPreviews()
@@ -793,7 +829,7 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
                 animated: false
             )
         }
-        if let coord = nav.coordinate {
+        if let coord = nav.coordinate ?? locationService.fix?.coordinate {
             if nav.followsLocation {
                 autoRecenterTask?.cancel()
                 autoRecenterTask = nil
@@ -863,16 +899,14 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
     }
 
     private func presentArrivalAlert(for destination: Place) {
-        let done = CPAlertAction(title: "End", style: .default) { [weak self] _ in
-            self?.endNavigation()
-        }
+        let done = CPAlertAction(title: "OK", style: .default) { _ in }
         let alert = CPNavigationAlert(
             titleVariants: ["Arrived at \(destination.name)"],
             subtitleVariants: destination.address.isEmpty ? nil : [destination.address],
             image: symbolImage("flag.checkered"),
             primaryAction: done,
             secondaryAction: nil,
-            duration: 10
+            duration: 5
         )
         rootMapTemplate.present(navigationAlert: alert, animated: true)
     }
@@ -891,6 +925,9 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
     }
 
     private func bestOriginCoordinate() -> CLLocationCoordinate2D {
+        if let coord = navigationSession.activeNavigation?.coordinate {
+            return coord
+        }
         if let fix = locationService.fix, abs(fix.timestamp.timeIntervalSinceNow) < 120 {
             return fix.coordinate
         }
