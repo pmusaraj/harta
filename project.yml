@@ -44,7 +44,6 @@ targets:
         StadiaMapsAPIKey: $(STADIA_MAPS_API_KEY)
         TomTomAPIKey: $(TOMTOM_API_KEY)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        CPSupportsDashboardNavigationScene: true
         UIBackgroundModes: [location, audio]
         CKSharingSupported: true
         ITSAppUsesNonExemptEncryption: false
@@ -52,6 +51,7 @@ targets:
           - CFBundleURLName: com.musaraj.harta
             CFBundleURLSchemes: [harta]
         UIApplicationSceneManifest:
+          CPSupportsDashboardNavigationScene: true
           UIApplicationSupportsMultipleScenes: true
           UISceneConfigurations:
             CPTemplateApplicationSceneSessionRoleApplication:

@@ -307,13 +307,41 @@ struct CarPlayTests {
     }
 
     @Test func infoPlistDeclaresCarPlayDashboardScene() throws {
-        let supportsDashboard = Bundle.main.object(forInfoDictionaryKey: "CPSupportsDashboardNavigationScene") as? Bool
-        #expect(supportsDashboard == true)
+        #expect(Bundle.main.object(forInfoDictionaryKey: "CPSupportsDashboardNavigationScene") == nil)
 
         let manifest = try #require(Bundle.main.object(forInfoDictionaryKey: "UIApplicationSceneManifest") as? [String: Any])
+        #expect(manifest["CPSupportsDashboardNavigationScene"] as? Bool == true)
         let configurations = try #require(manifest["UISceneConfigurations"] as? [String: Any])
         let dashboardConfigs = try #require(configurations["CPTemplateApplicationDashboardSceneSessionRoleApplication"] as? [[String: Any]])
         #expect(!dashboardConfigs.isEmpty)
         #expect(dashboardConfigs.first?["UISceneClassName"] as? String == "CPTemplateApplicationDashboardScene")
+    }
+
+    @MainActor
+    @Test func carPlaySceneDelegatesRespondToRequiredObjCSelectors() {
+        let dashboardDelegate = CarPlayDashboardSceneDelegate()
+        #expect(dashboardDelegate.responds(to: #selector(CPTemplateApplicationDashboardSceneDelegate.templateApplicationDashboardScene(_:didConnect:to:))))
+        #expect(dashboardDelegate.responds(to: #selector(CPTemplateApplicationDashboardSceneDelegate.templateApplicationDashboardScene(_:didDisconnect:from:))))
+
+        let sceneDelegate = CarPlaySceneDelegate()
+        #expect(sceneDelegate.responds(to: #selector(CPTemplateApplicationSceneDelegate.templateApplicationScene(_:didConnect:to:))))
+        #expect(sceneDelegate.responds(to: #selector(CPTemplateApplicationSceneDelegate.templateApplicationScene(_:didDisconnect:from:))))
+    }
+
+    @MainActor
+    @Test func sharingAppDelegateConfiguresAllSceneRoles() {
+        let carPlayConfig = SharingAppDelegate.sceneConfiguration(for: .carTemplateApplication)
+        #expect(carPlayConfig.name == "CarPlay")
+        #expect(carPlayConfig.sceneClass === CPTemplateApplicationScene.self)
+        #expect(carPlayConfig.delegateClass === CarPlaySceneDelegate.self)
+
+        let dashboardConfig = SharingAppDelegate.sceneConfiguration(for: .CPTemplateApplicationDashboardSceneSessionRoleApplication)
+        #expect(dashboardConfig.name == "CarPlayDashboard")
+        #expect(dashboardConfig.sceneClass === CPTemplateApplicationDashboardScene.self)
+        #expect(dashboardConfig.delegateClass === CarPlayDashboardSceneDelegate.self)
+
+        let phoneConfig = SharingAppDelegate.sceneConfiguration(for: .windowApplication)
+        #expect(phoneConfig.name == "Default")
+        #expect(phoneConfig.delegateClass === SharingSceneDelegate.self)
     }
 }

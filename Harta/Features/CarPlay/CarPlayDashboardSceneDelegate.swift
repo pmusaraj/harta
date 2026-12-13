@@ -1,11 +1,13 @@
 import CarPlay
 import CoreLocation
+import OSLog
 import Observation
 import UIKit
 
 /// Hosts Harta's live map, route progress, and shortcut buttons inside CarPlay's split-screen Dashboard.
 @MainActor
 final class CarPlayDashboardSceneDelegate: UIResponder, CPTemplateApplicationDashboardSceneDelegate {
+    private static let logger = Logger(subsystem: "com.musaraj.harta", category: "CarPlayDashboard")
     private weak var dashboardScene: CPTemplateApplicationDashboardScene?
     private weak var dashboardController: CPDashboardController?
     private var mapController: CarPlayMapViewController?
@@ -17,9 +19,11 @@ final class CarPlayDashboardSceneDelegate: UIResponder, CPTemplateApplicationDas
 
     func templateApplicationDashboardScene(
         _ templateApplicationDashboardScene: CPTemplateApplicationDashboardScene,
-        didConnectDashboardController dashboardController: CPDashboardController,
+        didConnect dashboardController: CPDashboardController,
         to window: UIWindow
     ) {
+        let bounds = window.bounds
+        Self.logger.notice("Dashboard didConnect bounds=(\(bounds.origin.x, privacy: .public),\(bounds.origin.y, privacy: .public),\(bounds.width, privacy: .public),\(bounds.height, privacy: .public)) isHidden=\(window.isHidden, privacy: .public)")
         self.dashboardScene = templateApplicationDashboardScene
         self.dashboardController = dashboardController
 
@@ -35,9 +39,10 @@ final class CarPlayDashboardSceneDelegate: UIResponder, CPTemplateApplicationDas
 
     func templateApplicationDashboardScene(
         _ templateApplicationDashboardScene: CPTemplateApplicationDashboardScene,
-        didDisconnectDashboardController dashboardController: CPDashboardController,
+        didDisconnect dashboardController: CPDashboardController,
         from window: UIWindow
     ) {
+        Self.logger.notice("Dashboard didDisconnect")
         observationTask?.cancel()
         observationTask = nil
         locationService.stop()

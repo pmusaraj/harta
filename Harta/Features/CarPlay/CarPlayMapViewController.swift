@@ -48,6 +48,7 @@ final class CarPlayMapViewController: UIViewController {
         super.viewDidLoad()
 
         let isDark = traitCollection.userInterfaceStyle == .dark
+        view.backgroundColor = isDark ? .black : .systemBackground
         coordinator.isDarkStyle = isDark
         let initialStyleURL = currentStyleURL(isDark: isDark)
         lastAppliedStyleURL = initialStyleURL
@@ -297,6 +298,7 @@ final class CarPlayMapViewController: UIViewController {
 
     private func refreshMapAppearance() {
         let isDark = traitCollection.userInterfaceStyle == .dark
+        view.backgroundColor = isDark ? .black : .systemBackground
         let nextStyleURL = currentStyleURL(isDark: isDark)
         coordinator.isDarkStyle = isDark
         if let mapView, nextStyleURL != lastAppliedStyleURL {

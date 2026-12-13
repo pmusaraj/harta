@@ -76,10 +76,11 @@ tomtom = info.get("TomTomAPIKey", "").strip()
 has_tomtom = bool(tomtom and not tomtom.startswith("$(") and tomtom != "your-tomtom-api-key")
 if not info.get("CKSharingSupported"):
     sys.exit("Archive rejected: CloudKit sharing support is missing.")
-scenes = info.get("UIApplicationSceneManifest", {}).get("UISceneConfigurations", {})
+manifest = info.get("UIApplicationSceneManifest", {})
+scenes = manifest.get("UISceneConfigurations", {})
 if "CPTemplateApplicationSceneSessionRoleApplication" not in scenes:
     sys.exit("Archive rejected: CarPlay navigation scene configuration is missing.")
-if not info.get("CPSupportsDashboardNavigationScene") or "CPTemplateApplicationDashboardSceneSessionRoleApplication" not in scenes:
+if not manifest.get("CPSupportsDashboardNavigationScene") or "CPTemplateApplicationDashboardSceneSessionRoleApplication" not in scenes:
     sys.exit("Archive rejected: CarPlay Dashboard scene configuration is missing.")
 raw_entitlements = subprocess.check_output(
     ["codesign", "-d", "--entitlements", "-", "--xml", str(app_path)],
