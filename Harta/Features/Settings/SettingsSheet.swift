@@ -56,7 +56,7 @@ struct SettingsSheet: View {
                 Section("Privacy") {
                     Text("Voice search records only while you ask a question. Speech recognition and command extraction run on this device; audio and transcripts are not saved. Built-in speech language support may need an initial download from Apple; optional Parakeet and Cohere models are downloaded from Hugging Face only if you choose them in Settings. Unmatched destination searches go to Stadia Maps, and route requests use the routing service.")
                     Text("Personal saved places stay on this device unless you enable family sharing. Shared saved places are stored in iCloud and downloaded to invited members’ devices. Recent searches and live location are not shared. Location updates while the app is active and pauses in the background. During navigation, precise location updates continue while the phone is locked. Ending navigation stops background tracking.")
-                    Text("Map requests go to OpenFreeMap. Search text (including partial queries) and selected place identifiers go to Stadia Maps. Searches prefer your current location when available; an explicit map-area search uses the map center. Searches for a named locality omit the location bias. Routing sends your starting point, destination, and travel mode to the Stadia Maps Valhalla service. Navigation rerouting sends your updated position. When you open an EV charger or check live chargers nearby, the charger coordinates or search area go to TomTom for live connector availability. These providers receive your IP address.")
+                    Text(privacyServicesCopy)
                 }
                 Section("Map credits") {
                     Link("© OpenStreetMap contributors · ODbL", destination: AppConfiguration.osmCredit)
@@ -70,7 +70,7 @@ struct SettingsSheet: View {
                     Link("MapLibre Native · BSD 2-Clause", destination: AppConfiguration.mapLibreCredit)
                     Link("Stadia Maps search", destination: AppConfiguration.searchCredit)
                     Link("Valhalla routing · Stadia Maps", destination: AppConfiguration.routingCredit)
-                    Link("EV availability · TomTom", destination: AppConfiguration.tomTomCredit)
+                    Link("Traffic routing & EV availability · TomTom", destination: AppConfiguration.tomTomCredit)
                     Link("Ferrostar navigation · BSD 3-Clause", destination: AppConfiguration.url("https://github.com/stadiamaps/ferrostar"))
                     Link("FluidAudio · Apache 2.0", destination: AppConfiguration.fluidAudioCredit)
                     Link("Parakeet Redux · FluidInference / NVIDIA", destination: AppConfiguration.parakeetCredit)
@@ -95,6 +95,14 @@ struct SettingsSheet: View {
         // share itself so the system controller is created with its data in place.
         .sheet(item: $family.presentedShare) { presentation in
             CloudSharingSheet(share: presentation.share, family: family)
+        }
+    }
+
+    private var privacyServicesCopy: String {
+        if AppConfiguration.proxyBaseURL != nil {
+            "Map requests go to OpenFreeMap. Search text (including partial queries) and selected place identifiers go to Stadia Maps. Searches prefer your current location when available; an explicit map-area search uses the map center. Searches for a named locality omit the location bias. Walking and cycling routes send your starting point, destination, and travel mode to the Stadia Maps Valhalla service. Navigation rerouting sends your updated position. OpenFreeMap and Stadia Maps receive your IP address. Driving routes with live traffic estimates and live EV charger availability requests go through Harta’s proxy to TomTom (falling back to Stadia Maps Valhalla for driving routes), so TomTom does not receive your IP address."
+        } else {
+            "Map requests go to OpenFreeMap. Search text (including partial queries) and selected place identifiers go to Stadia Maps. Searches prefer your current location when available; an explicit map-area search uses the map center. Searches for a named locality omit the location bias. Driving routes with live traffic estimates send your starting point and destination to TomTom when configured (falling back to Stadia Maps Valhalla). Walking and cycling routes send your starting point, destination, and travel mode to the Stadia Maps Valhalla service. Navigation rerouting sends your updated position. When you open an EV charger or check live chargers nearby, the charger coordinates or search area go to TomTom for live connector availability. These providers receive your IP address."
         }
     }
 

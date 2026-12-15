@@ -18,7 +18,7 @@ final class DirectionsModel {
     private let service: any RouteProviding
     private var task: Task<Void, Never>?
     private var generation = UUID()
-    init(service: any RouteProviding = ValhallaRoutingService(), preferences: UserDefaults = .standard) {
+    init(service: any RouteProviding = HybridRoutingService(), preferences: UserDefaults = .standard) {
         self.service = service
         self.preferences = preferences
         self.mode = TravelMode(rawValue: preferences.string(forKey: "travelMode") ?? "") ?? .walking

@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 import Testing
 @testable import Harta
@@ -533,6 +534,49 @@ struct TomTomEVAvailabilityTests {
 
         model.clear()
         #expect(model.shouldRefresh(for: 45.50, longitude: -73.57))
+    }
+
+    @MainActor
+    @Test func evButtonStateReflectsLayerAndAvailability() async {
+        let place = Place(id: "tomtom-ev:1", name: "Station", address: "", latitude: 45.50, longitude: -73.57)
+        let staticStation = EVStationAvailability(
+            id: "1", place: place, networkName: nil, distanceMeters: 100,
+            connectors: [EVConnectorStatus(id: "c1", type: "CCS2", powerKW: 150, available: 0, occupied: 0, reserved: 0, outOfService: 0, unknown: 2, total: 2)],
+            updatedAt: .now, hasLiveStatus: false
+        )
+        let liveStation = EVStationAvailability(
+            id: "2", place: place, networkName: nil, distanceMeters: 100,
+            connectors: [EVConnectorStatus(id: "c2", type: "CCS2", powerKW: 150, available: 2, occupied: 0, reserved: 0, outOfService: 0, unknown: 0, total: 2)],
+            updatedAt: .now, hasLiveStatus: true
+        )
+
+        let staticModel = MapEVAvailabilityModel(service: MockEVAvailabilityService(nearbyResult: .success([staticStation])))
+        #expect(staticModel.buttonState(layerEnabled: false, latitude: 45.50, longitude: -73.57) == .hidden)
+        #expect(staticModel.buttonState(layerEnabled: true, latitude: 45.50, longitude: -73.57) == .layerOnly)
+
+        staticModel.checkArea(latitude: 45.50, longitude: -73.57, zoom: 14)
+        for _ in 0..<20 where staticModel.isChecking { try? await Task.sleep(for: .milliseconds(10)) }
+        #expect(staticModel.buttonState(layerEnabled: true, latitude: 45.50, longitude: -73.57) == .layerOnly)
+
+        let errorModel = MapEVAvailabilityModel(service: MockEVAvailabilityService(nearbyResult: .failure(EVAvailabilityError.httpError(500))))
+        errorModel.checkArea(latitude: 45.50, longitude: -73.57, zoom: 14)
+        for _ in 0..<20 where errorModel.isChecking { try? await Task.sleep(for: .milliseconds(10)) }
+        #expect(errorModel.errorMessage != nil)
+        #expect(errorModel.buttonState(layerEnabled: true, latitude: 45.50, longitude: -73.57) == .layerOnly)
+
+        let liveModel = MapEVAvailabilityModel(service: MockEVAvailabilityService(nearbyResult: .success([liveStation])))
+        liveModel.checkArea(latitude: 45.50, longitude: -73.57, zoom: 14)
+        for _ in 0..<20 where liveModel.isChecking { try? await Task.sleep(for: .milliseconds(10)) }
+        #expect(liveModel.buttonState(layerEnabled: false, latitude: 45.5005, longitude: -73.5705) == .hidden)
+        #expect(liveModel.buttonState(layerEnabled: true, latitude: 45.5005, longitude: -73.5705) == .availabilityShown)
+        #expect(liveModel.buttonState(layerEnabled: true, latitude: 45.505, longitude: -73.570) == .layerOnly)
+
+        liveModel.recordAll([liveStation], checkedAt: CLLocationCoordinate2D(latitude: 45.505, longitude: -73.570))
+        #expect(liveModel.buttonState(layerEnabled: true, latitude: 45.505, longitude: -73.570) == .availabilityShown)
+
+        liveModel.clear()
+        #expect(liveModel.buttonState(layerEnabled: true, latitude: 45.505, longitude: -73.570) == .layerOnly)
+        #expect(liveModel.buttonState(layerEnabled: false, latitude: 45.505, longitude: -73.570) == .hidden)
     }
 
     // MARK: - Helpers

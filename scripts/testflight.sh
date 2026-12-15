@@ -74,6 +74,14 @@ if not key or key.startswith("$(") or key == "your-stadia-api-key":
     sys.exit("Archive rejected: configure the Stadia key in Configuration/Local.xcconfig and rebuild.")
 tomtom = info.get("TomTomAPIKey", "").strip()
 has_tomtom = bool(tomtom and not tomtom.startswith("$(") and tomtom != "your-tomtom-api-key")
+proxy_url = info.get("HartaProxyBaseURL", "").strip()
+has_proxy = bool(proxy_url and not proxy_url.startswith("$("))
+if has_proxy and has_tomtom:
+    print(
+        "WARNING: Both HartaProxyBaseURL and TomTomAPIKey are set in this Release archive; "
+        "omit TOMTOM_API_KEY so no TomTom key is embedded in the binary.",
+        file=sys.stderr,
+    )
 if not info.get("CKSharingSupported"):
     sys.exit("Archive rejected: CloudKit sharing support is missing.")
 manifest = info.get("UIApplicationSceneManifest", {})
@@ -96,7 +104,8 @@ other_carplay = [
 if other_carplay:
     sys.exit(f"Archive rejected: conflicting CarPlay entitlements present: {', '.join(other_carplay)}")
 print(
-    f"Archive verified: Stadia key present, TomTom key {'present' if has_tomtom else 'not configured'}, "
+    f"Archive verified: Stadia key present, "
+    f"TomTom {'via proxy' if has_proxy else ('direct key present' if has_tomtom else 'not configured')}, "
     "CloudKit sharing enabled, CarPlay navigation and CarPlay Dashboard scenes present, and com.apple.developer.carplay-maps entitlement signed. Key values hidden."
 )
 PYVERIFY

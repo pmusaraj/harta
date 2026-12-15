@@ -2,7 +2,7 @@ import SwiftUI
 
 struct MapControls: View {
     let isLocating: Bool
-    let chargersActive: Bool
+    let chargersState: EVChargersButtonState
     let isCheckingChargers: Bool
     let onChargers: () -> Void
     let onSaved: () -> Void
@@ -24,12 +24,9 @@ struct MapControls: View {
                                 .controlSize(.small)
                                 .accessibilityLabel("Finding nearby EV chargers")
                         } else {
-                            Label(
-                                chargersActive ? "EV chargers" : "Show nearby EV chargers",
-                                systemImage: "ev.charger.fill"
-                            )
-                            .labelStyle(.iconOnly)
-                            .foregroundStyle(chargersActive ? HartaColors.evAvailable : .primary)
+                            Label(chargersButtonLabel, systemImage: "ev.charger.fill")
+                                .labelStyle(.iconOnly)
+                                .foregroundStyle(chargersState == .availabilityShown ? HartaColors.evAvailable : .primary)
                         }
                     }
                     .frame(width: 46, height: 46)
@@ -73,23 +70,7 @@ struct MapControls: View {
                     .accessibilityIdentifier("map.locate")
                 }
                 .glassEffect(.regular.interactive(), in: .capsule)
-                .overlay(alignment: .topTrailing) {
-                    if enabledCount > 0 {
-                        Text(enabledCount.formatted())
-                            .font(.caption.bold())
-                            .monospacedDigit()
-                            .foregroundStyle(HartaColors.accentBadgeForeground)
-                            .padding(.horizontal, 5)
-                            .frame(minWidth: 20, minHeight: 20)
-                            .background(HartaColors.accent, in: .capsule)
-                            .overlay {
-                                Capsule().strokeBorder(.background, lineWidth: 1.5)
-                            }
-                            .offset(x: 4, y: -4)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                    }
-                }
+                .anchorPreference(key: LayersCapsuleBoundsKey.self, value: .bounds) { $0 }
 
                 HStack(spacing: 10) {
                     Button(action: onSaved) {
@@ -113,7 +94,50 @@ struct MapControls: View {
                 }
             }
         }
+        .overlayPreferenceValue(LayersCapsuleBoundsKey.self) { anchor in
+            if enabledCount > 0, let anchor {
+                GeometryReader { proxy in
+                    let rect = proxy[anchor]
+                    Color.clear
+                        .frame(width: rect.width, height: rect.height)
+                        .overlay(alignment: .topTrailing) {
+                            Text(enabledCount.formatted())
+                                .font(.caption.bold())
+                                .monospacedDigit()
+                                .foregroundStyle(HartaColors.accentBadgeForeground)
+                                .padding(.horizontal, 5)
+                                .frame(minWidth: 20, minHeight: 20)
+                                .background(HartaColors.accent, in: .capsule)
+                                .overlay {
+                                    Capsule().strokeBorder(.background, lineWidth: 1.5)
+                                }
+                                .offset(x: 4, y: -4)
+                        }
+                        .position(x: rect.midX, y: rect.midY)
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+        }
         .buttonStyle(.plain)
         .font(.body)
+    }
+
+    private var chargersButtonLabel: String {
+        switch chargersState {
+        case .hidden:
+            "Show nearby EV chargers"
+        case .layerOnly:
+            "Check EV charger availability"
+        case .availabilityShown:
+            "Hide EV chargers"
+        }
+    }
+}
+
+private struct LayersCapsuleBoundsKey: PreferenceKey {
+    static var defaultValue: Anchor<CGRect>? { nil }
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = nextValue() ?? value
     }
 }

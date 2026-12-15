@@ -1,0 +1,5 @@
+# Local Wrangler dev secrets (copy to proxy/.dev.vars; never commit).
+TOMTOM_API_KEY=your-tomtom-api-key
+JWT_SECRET=replace-with-random-32-byte-secret
+# Optional Simulator/dev bypass token (leave unset in production):
+# DEV_AUTH_TOKEN=local-dev-token

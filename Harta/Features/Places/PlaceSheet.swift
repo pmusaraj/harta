@@ -99,6 +99,12 @@ struct PlaceSheet: View {
                         .accessibilityIdentifier("place.save")
                         .disabled(store.isReadOnly)
                     }
+                    if let trafficNote {
+                        Text(trafficNote)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("place.traffic")
+                    }
                     if currentPlace.isEVCharger {
                         EVAvailabilityCard(state: evAvailability.state) {
                             evAvailability.refresh(for: currentPlace)
@@ -166,6 +172,21 @@ struct PlaceSheet: View {
             return "Go · \(max(1, Int(ceil(route.seconds / 60)))) min"
         }
         return "Go"
+    }
+
+    private var trafficNote: String? {
+        guard directionsModel.mode == .driving,
+              directionsModel.origin?.id == "current-location",
+              let route = directionsModel.route else {
+            return nil
+        }
+        if let minutes = route.trafficDelayMinutes {
+            return "Live traffic · +\(minutes) min delay"
+        }
+        if route.usesLiveTraffic {
+            return "Live traffic · no delays"
+        }
+        return nil
     }
 
     private func estimate(from fix: LocationFix, force: Bool = false) {

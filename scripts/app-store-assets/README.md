@@ -9,7 +9,7 @@ python3 scripts/app-store-assets/prepare.py SIMULATOR_UUID .build/DerivedData/Bu
 RUN_APP_STORE_SCREENSHOTS=1 xcodebuild -project Harta.xcodeproj -scheme Harta \
   -destination 'platform=iOS Simulator,id=SIMULATOR_UUID' \
   -derivedDataPath .build/DerivedData -resultBundlePath .build/CAPTURE_NAME.xcresult \
-  CODE_SIGNING_ALLOWED=NO -only-testing:HartaUITests/AppStoreScreenshotTests test
+  -only-testing:HartaUITests/AppStoreScreenshotTests/testCaptureAppStoreScreens test
 xcrun xcresulttool export attachments --path .build/CAPTURE_NAME.xcresult \
   --output-path output/app-store/capture-medium
 ```

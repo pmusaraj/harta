@@ -32,11 +32,11 @@ Search prefers your current location when available. “Near me” requires a re
 
 Voice audio and transcripts are processed on device and are not saved or uploaded. Unmatched voice destinations use the same online search as typed queries. Saved places stay on your device unless you enable family sharing. Shared places are stored in iCloud and downloaded to invited members’ devices. Recent searches and preferences stay on your device. Harta has no analytics. Background location is used only during active navigation.
 
-Online services receive the information needed to respond: Stadia Maps receives search text (including partial queries), selected place identifiers and, when used, the current-location or map-center search bias, OpenFreeMap receives map tile requests, Stadia Maps receives route coordinates and travel mode, and TomTom receives station or search-area coordinates when checking live EV charger availability. These providers also receive your IP address. You can clear recent searches in the app.
+Online services receive the information needed to respond: Stadia Maps receives search text (including partial queries), selected place identifiers and, when used, the current-location or map-center search bias, OpenFreeMap receives map tile requests, TomTom receives driving route coordinates for live traffic estimates when configured (with Stadia Maps Valhalla fallback), Stadia Maps receives walking and cycling route coordinates and travel mode, and TomTom receives station or search-area coordinates when checking live EV charger availability. These providers also receive your IP address. You can clear recent searches in the app.
 
 ## Current limitations
 
-Offline maps and routing, live traffic, and Live Activities are not available. Navigation does not resume automatically after the app is terminated. Map coverage varies by region; non-EV place layers do not provide live availability, opening hours, or transit departures, and live EV availability requires a TomTom API key.
+Offline maps and routing and Live Activities are not available. Live traffic estimates for driving require TomTom Routing API access on the configured TomTom key (falling back to Stadia Maps Valhalla otherwise). Navigation does not resume automatically after the app is terminated. Map coverage varies by region; non-EV place layers do not provide live availability, opening hours, or transit departures, and live EV availability requires a TomTom API key.
 
 Harta is still being tested for navigation accuracy, background guidance, and battery use.
 

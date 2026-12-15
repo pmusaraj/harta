@@ -36,3 +36,9 @@ __pycache__/
 /HANDOFF.md
 
 /Configuration/Local.xcconfig
+
+# Worker proxy dependencies and local dev secrets/artifacts
+proxy/node_modules/
+proxy/.wrangler/
+proxy/.dev.vars
+proxy/dist/

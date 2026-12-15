@@ -1,6 +1,16 @@
 import CoreLocation
 import Foundation
 
+/// Display state for the map EV chargers button.
+enum EVChargersButtonState: Equatable, Sendable {
+    /// EV chargers layer is not shown on the map.
+    case hidden
+    /// EV chargers layer is shown on the map, but no live availability data is shown for the current area yet.
+    case layerOnly
+    /// EV chargers layer and live availability data are both shown for the current area.
+    case availabilityShown
+}
+
 /// Manages on-demand live EV availability lookups for stations visible on the map.
 @MainActor @Observable
 final class MapEVAvailabilityModel {
@@ -8,6 +18,7 @@ final class MapEVAvailabilityModel {
     private(set) var isChecking = false
     private(set) var errorMessage: String?
     private(set) var lastCheckedCoordinate: CLLocationCoordinate2D?
+    private(set) var lastCheckedHasLiveAvailability = false
 
     private let service: any EVAvailabilityProviding
     @ObservationIgnored private var checkTask: Task<Void, Never>?
@@ -43,11 +54,12 @@ final class MapEVAvailabilityModel {
                     latitude: latitude,
                     longitude: longitude,
                     radiusMeters: radius,
-                    limit: 12
+                    limit: 6
                 )
                 guard !Task.isCancelled else { return }
                 recordAll(loaded)
                 lastCheckedCoordinate = CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
+                lastCheckedHasLiveAvailability = loaded.contains(where: \.hasLiveStatus)
                 isChecking = false
             } catch is CancellationError {
                 isChecking = false
@@ -63,19 +75,38 @@ final class MapEVAvailabilityModel {
         recordAll([station])
     }
 
-    func recordAll(_ incoming: [EVStationAvailability]) {
-        guard !incoming.isEmpty else { return }
-        var merged = stations
-        for station in incoming {
-            if let existingIndex = merged.firstIndex(where: { $0.id == station.id }) {
-                merged.remove(at: existingIndex)
+    func recordAll(_ incoming: [EVStationAvailability], checkedAt coordinate: CLLocationCoordinate2D? = nil) {
+        if !incoming.isEmpty {
+            var merged = stations
+            for station in incoming {
+                if let existingIndex = merged.firstIndex(where: { $0.id == station.id }) {
+                    merged.remove(at: existingIndex)
+                }
+                merged.append(station)
             }
-            merged.append(station)
+            if merged.count > Self.maxRetainedStations {
+                merged.removeFirst(merged.count - Self.maxRetainedStations)
+            }
+            stations = merged
         }
-        if merged.count > Self.maxRetainedStations {
-            merged.removeFirst(merged.count - Self.maxRetainedStations)
+        if let coordinate {
+            lastCheckedCoordinate = coordinate
+            lastCheckedHasLiveAvailability = incoming.contains(where: \.hasLiveStatus)
         }
-        stations = merged
+    }
+
+    func buttonState(
+        layerEnabled: Bool,
+        latitude: Double,
+        longitude: Double,
+        thresholdMeters: Double = 300
+    ) -> EVChargersButtonState {
+        guard layerEnabled else { return .hidden }
+        guard lastCheckedHasLiveAvailability,
+              !shouldRefresh(for: latitude, longitude: longitude, thresholdMeters: thresholdMeters) else {
+            return .layerOnly
+        }
+        return .availabilityShown
     }
 
     func shouldRefresh(for latitude: Double, longitude: Double, thresholdMeters: Double = 300) -> Bool {
@@ -92,5 +123,6 @@ final class MapEVAvailabilityModel {
         errorMessage = nil
         stations = []
         lastCheckedCoordinate = nil
+        lastCheckedHasLiveAvailability = false
     }
 }

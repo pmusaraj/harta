@@ -1,0 +1,11 @@
+No account or login is required.
+
+To test navigation, allow location access, choose a destination, and tap Go. Background location and audio keep guidance running while the screen is locked. Spoken prompts start muted and can be turned on during navigation. Tap End to stop navigation and background location use.
+
+Voice search uses the microphone and processes speech on device. Typed search is always available. Optional local speech models (Parakeet and Cohere Transcribe 2 Nano) can be downloaded from Hugging Face or removed in Settings > Voice search.
+
+CarPlay uses the com.apple.developer.carplay-maps entitlement only, with map rendering, turn-by-turn maneuvers, voice search, and CarPlay Dashboard shortcuts.
+
+EV charger availability queries TomTom on demand when selecting a station or checking nearby chargers.
+
+To test shared lists, use two devices signed into iCloud. On one device, save a place and share the list from Settings > Shared map with editing or view-only access, then open the link on the second device. Live location and recent searches are never shared.

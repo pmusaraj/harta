@@ -99,7 +99,11 @@ struct MapScreen: View {
                 if !searching {
                     MapControls(
                         isLocating: location.isLocating,
-                        chargersActive: MapOverlay.chargers.isEnabled(in: overlays),
+                        chargersState: mapEV.buttonState(
+                            layerEnabled: MapOverlay.chargers.isEnabled(in: overlays),
+                            latitude: model.latitude,
+                            longitude: model.longitude
+                        ),
                         isCheckingChargers: mapEV.isChecking,
                         onChargers: toggleOrRefreshChargers,
                         onSaved: openSaved,
@@ -229,7 +233,7 @@ struct MapScreen: View {
             .onChange(of: nearbyChargers.state) { _, newState in
                 if case .loaded(let stations) = newState, !stations.isEmpty {
                     overlays |= MapOverlay.chargers.rawValue
-                    mapEV.recordAll(stations)
+                    mapEV.recordAll(stations, checkedAt: nearbyChargers.lastLoadedCoordinate)
                 }
             }
             .alert("Location", isPresented: $showLocationError) {

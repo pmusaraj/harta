@@ -1,2 +1,9 @@
 STADIA_MAPS_API_KEY = your-stadia-api-key
+# Optional: use Harta's Cloudflare Worker proxy instead of embedding TOMTOM_API_KEY.
+# Bare HTTPS hostname (recommended, avoids xcconfig // comments):
+# HARTA_PROXY_BASE_URL = harta-proxy.your-subdomain.workers.dev
+# Local Wrangler dev (Debug only):
+# HARTA_PROXY_BASE_URL = http:/$()/127.0.0.1:8787
+# HARTA_PROXY_DEV_TOKEN = local-dev-token
+# Direct key fallback when no proxy is configured:
 TOMTOM_API_KEY = your-tomtom-api-key

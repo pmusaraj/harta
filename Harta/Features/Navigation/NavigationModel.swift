@@ -262,13 +262,38 @@ final class NavigationModel: Identifiable {
                     self.errorMessage = message
                 }
                 let language = Self.valhallaLanguage()
-                let engine = try FerrostarCore(
-                    wellKnownRouteProvider: .valhalla(endpointUrl: AppConfiguration.routingEndpoint.absoluteString,
-                                                     profile: mode.rawValue, optionsJson: nil)
-                        .withJsonOptions(options: ["directions_options": ["language": language, "units": "kilometers"]]),
-                    locationProvider: provider,
-                    navigationControllerConfig: Self.configuration(mode: mode), networkSession: network,
-                    spokenInstructionObserver: .initAVSpeechSynthesizer(isMuted: isMuted))
+                let valhallaProvider = try WellKnownRouteProvider.valhalla(
+                    endpointUrl: AppConfiguration.routingEndpoint.absoluteString,
+                    profile: mode.rawValue,
+                    optionsJson: nil
+                )
+                .withJsonOptions(options: ["directions_options": ["language": language, "units": "kilometers"]])
+                let engine: FerrostarCore
+                if mode == .driving {
+                    let valhallaAdapter = try RouteAdapter.fromWellKnownRouteProvider(
+                        wellKnownRouteProvider: valhallaProvider
+                    )
+                    let routeProvider = TrafficNavigationRouteProvider(
+                        tomTom: TomTomRoutingService(),
+                        valhallaAdapter: valhallaAdapter,
+                        networkSession: network
+                    )
+                    engine = FerrostarCore(
+                        customRouteProvider: routeProvider,
+                        locationProvider: provider,
+                        navigationControllerConfig: Self.configuration(mode: mode),
+                        networkSession: network,
+                        spokenInstructionObserver: .initAVSpeechSynthesizer(isMuted: isMuted)
+                    )
+                } else {
+                    engine = try FerrostarCore(
+                        wellKnownRouteProvider: valhallaProvider,
+                        locationProvider: provider,
+                        navigationControllerConfig: Self.configuration(mode: mode),
+                        networkSession: network,
+                        spokenInstructionObserver: .initAVSpeechSynthesizer(isMuted: isMuted)
+                    )
+                }
                 engine.minimumTimeBeforeRecalculation = 15
                 engine.minimumMovementBeforeRecalculation = 15
                 let waypoint = Waypoint(coordinate: GeographicCoordinate(lat: destination.latitude, lng: destination.longitude), kind: .break)

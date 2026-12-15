@@ -19,7 +19,7 @@ struct EVAvailabilityCard: View {
                         .foregroundStyle(.secondary)
                 }
             case .missingKey:
-                Label("Live availability requires a TomTom API key.", systemImage: "bolt.slash")
+                Label("Live EV availability is not configured for this build.", systemImage: "bolt.slash")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             case .notFound:

@@ -1,38 +1,70 @@
 import CoreLocation
 import Foundation
 
-/// Fetches EV charging station metadata and live connector availability from TomTom Search API v2.
+/// Fetches EV charging station metadata and live connector availability from TomTom or Harta's proxy.
 actor TomTomEVAvailabilityService: EVAvailabilityProviding {
-    private let endpoint: URL
-    private let apiKey: String
+    private enum Transport: Sendable {
+        case direct(endpoint: URL, apiKey: String)
+        case proxy(baseURL: URL, auth: any ProxyAuthorizing)
+    }
+
+    private let transport: Transport
     private let session: URLSession
     private let batchDelay: Duration
 
     init(
-        endpoint: URL = AppConfiguration.tomTomSearchEndpoint,
-        apiKey: String = AppConfiguration.tomTomAPIKey,
         session: URLSession = .shared,
         batchDelay: Duration = .milliseconds(1_050)
     ) {
-        self.endpoint = endpoint
-        self.apiKey = apiKey
+        if let proxyBaseURL = AppConfiguration.proxyBaseURL {
+            self.transport = .proxy(
+                baseURL: proxyBaseURL,
+                auth: ProxyAuthSession.shared(for: proxyBaseURL)
+            )
+        } else {
+            self.transport = .direct(
+                endpoint: AppConfiguration.tomTomSearchEndpoint,
+                apiKey: AppConfiguration.tomTomAPIKey
+            )
+        }
+        self.session = session
+        self.batchDelay = batchDelay
+    }
+
+    init(
+        endpoint: URL = AppConfiguration.tomTomSearchEndpoint,
+        apiKey: String,
+        session: URLSession = .shared,
+        batchDelay: Duration = .milliseconds(1_050)
+    ) {
+        self.transport = .direct(endpoint: endpoint, apiKey: apiKey)
+        self.session = session
+        self.batchDelay = batchDelay
+    }
+
+    init(
+        proxyBaseURL: URL,
+        auth: any ProxyAuthorizing,
+        session: URLSession = .shared,
+        batchDelay: Duration = .zero
+    ) {
+        self.transport = .proxy(baseURL: proxyBaseURL, auth: auth)
         self.session = session
         self.batchDelay = batchDelay
     }
 
     func availability(near latitude: Double, longitude: Double, name: String?) async throws -> EVStationAvailability? {
-        let key = try validatedAPIKey()
+        try validateTransport()
         try Self.validateCoordinate(latitude: latitude, longitude: longitude)
 
         let url = try Self.nearbySearchURL(
-            endpoint: endpoint,
-            apiKey: key,
+            transport: transport,
             latitude: Self.roundCoordinate(latitude, factor: 100_000),
             longitude: Self.roundCoordinate(longitude, factor: 100_000),
             radiusMeters: 200,
             limit: 5
         )
-        let data = try await Self.fetchData(url: url, session: session)
+        let data = try await Self.fetchData(url: url, transport: transport, session: session)
         let nearby = try JSONDecoder().decode(TomTomNearbyEVResponse.self, from: data)
 
         guard let match = Self.bestMatch(in: nearby.results, latitude: latitude, longitude: longitude, name: name) else {
@@ -41,8 +73,7 @@ actor TomTomEVAvailabilityService: EVAvailabilityProviding {
 
         return try await Self.resolveStationAvailability(
             from: match,
-            endpoint: endpoint,
-            apiKey: key,
+            transport: transport,
             session: session,
             propagateAuthErrors: true
         )
@@ -52,27 +83,26 @@ actor TomTomEVAvailabilityService: EVAvailabilityProviding {
         latitude: Double,
         longitude: Double,
         radiusMeters: Int = 5_000,
-        limit: Int = 10
+        limit: Int = 6
     ) async throws -> [EVStationAvailability] {
-        let key = try validatedAPIKey()
+        try validateTransport()
         try Self.validateCoordinate(latitude: latitude, longitude: longitude)
 
         let clampedRadius = max(100, min(radiusMeters, 50_000))
         let clampedLimit = max(1, min(limit, 20))
         let url = try Self.nearbySearchURL(
-            endpoint: endpoint,
-            apiKey: key,
+            transport: transport,
             latitude: Self.roundCoordinate(latitude, factor: 10_000),
             longitude: Self.roundCoordinate(longitude, factor: 10_000),
             radiusMeters: clampedRadius,
             limit: clampedLimit
         )
-        let data = try await Self.fetchData(url: url, session: session)
+        let data = try await Self.fetchData(url: url, transport: transport, session: session)
         let nearby = try JSONDecoder().decode(TomTomNearbyEVResponse.self, from: data)
         let candidates = nearby.results.filter { $0.resolvedPosition != nil }
         guard !candidates.isEmpty else { return [] }
 
-        let capturedEndpoint = endpoint
+        let capturedTransport = transport
         let capturedSession = session
         let clock = ContinuousClock()
         let batchSize = 4
@@ -92,8 +122,7 @@ actor TomTomEVAvailabilityService: EVAvailabilityProviding {
                         guard !Task.isCancelled else { return (index, nil) }
                         let station = try? await Self.resolveStationAvailability(
                             from: result,
-                            endpoint: capturedEndpoint,
-                            apiKey: key,
+                            transport: capturedTransport,
                             session: capturedSession,
                             propagateAuthErrors: false
                         )
@@ -129,19 +158,17 @@ actor TomTomEVAvailabilityService: EVAvailabilityProviding {
 
     private static func resolveStationAvailability(
         from result: TomTomNearbyEVResponse.Result,
-        endpoint: URL,
-        apiKey: String,
+        transport: Transport,
         session: URLSession,
         propagateAuthErrors: Bool
     ) async throws -> EVStationAvailability? {
         if let availabilityID = result.availabilityID {
             do {
                 let availabilityURL = try chargingAvailabilityURL(
-                    endpoint: endpoint,
-                    apiKey: apiKey,
+                    transport: transport,
                     availabilityID: availabilityID
                 )
-                let availabilityData = try await fetchData(url: availabilityURL, session: session)
+                let availabilityData = try await fetchData(url: availabilityURL, transport: transport, session: session)
                 let live = try JSONDecoder().decode(TomTomChargingAvailabilityResponse.self, from: availabilityData)
                 let staticConnectors = result.resolvedChargingPark?.connectors ?? []
                 let connectors = live.toConnectorStatuses(staticConnectors: staticConnectors)
@@ -165,10 +192,15 @@ actor TomTomEVAvailabilityService: EVAvailabilityProviding {
         return makeStaticStationAvailability(from: result, updatedAt: .now)
     }
 
-    private func validatedAPIKey() throws -> String {
-        let trimmed = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { throw EVAvailabilityError.missingKey }
-        return trimmed
+    private func validateTransport() throws {
+        switch transport {
+        case .direct(_, let apiKey):
+            guard !apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                throw EVAvailabilityError.missingKey
+            }
+        case .proxy:
+            return
+        }
     }
 
     private static func validateCoordinate(latitude: Double, longitude: Double) throws {
@@ -183,53 +215,111 @@ actor TomTomEVAvailabilityService: EVAvailabilityProviding {
     }
 
     private static func nearbySearchURL(
-        endpoint: URL,
-        apiKey: String,
+        transport: Transport,
         latitude: Double,
         longitude: Double,
         radiusMeters: Int,
         limit: Int
     ) throws -> URL {
-        let pathURL = endpoint.appending(path: "nearbySearch/.json")
-        guard var components = URLComponents(url: pathURL, resolvingAgainstBaseURL: false) else {
-            throw URLError(.badURL)
+        switch transport {
+        case let .direct(endpoint, apiKey):
+            let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+            let pathURL = endpoint.appending(path: "nearbySearch/.json")
+            guard var components = URLComponents(url: pathURL, resolvingAgainstBaseURL: false) else {
+                throw URLError(.badURL)
+            }
+            components.queryItems = [
+                URLQueryItem(name: "key", value: trimmedKey),
+                URLQueryItem(name: "lat", value: String(latitude)),
+                URLQueryItem(name: "lon", value: String(longitude)),
+                URLQueryItem(name: "radius", value: String(radiusMeters)),
+                URLQueryItem(name: "limit", value: String(limit)),
+                URLQueryItem(name: "categorySet", value: "7309"),
+            ]
+            guard let url = components.url else { throw URLError(.badURL) }
+            return url
+        case let .proxy(baseURL, _):
+            let pathURL = baseURL.appending(path: "v1/ev/nearby-search")
+            guard var components = URLComponents(url: pathURL, resolvingAgainstBaseURL: false) else {
+                throw URLError(.badURL)
+            }
+            components.queryItems = [
+                URLQueryItem(name: "lat", value: String(latitude)),
+                URLQueryItem(name: "lon", value: String(longitude)),
+                URLQueryItem(name: "radius", value: String(radiusMeters)),
+                URLQueryItem(name: "limit", value: String(limit)),
+            ]
+            guard let url = components.url else { throw URLError(.badURL) }
+            return url
         }
-        components.queryItems = [
-            URLQueryItem(name: "key", value: apiKey),
-            URLQueryItem(name: "lat", value: String(latitude)),
-            URLQueryItem(name: "lon", value: String(longitude)),
-            URLQueryItem(name: "radius", value: String(radiusMeters)),
-            URLQueryItem(name: "limit", value: String(limit)),
-            URLQueryItem(name: "categorySet", value: "7309"),
-        ]
-        guard let url = components.url else { throw URLError(.badURL) }
-        return url
     }
 
     private static func chargingAvailabilityURL(
-        endpoint: URL,
-        apiKey: String,
+        transport: Transport,
         availabilityID: String
     ) throws -> URL {
-        let pathURL = endpoint.appending(path: "chargingAvailability.json")
-        guard var components = URLComponents(url: pathURL, resolvingAgainstBaseURL: false) else {
-            throw URLError(.badURL)
+        switch transport {
+        case let .direct(endpoint, apiKey):
+            let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+            let pathURL = endpoint.appending(path: "chargingAvailability.json")
+            guard var components = URLComponents(url: pathURL, resolvingAgainstBaseURL: false) else {
+                throw URLError(.badURL)
+            }
+            components.queryItems = [
+                URLQueryItem(name: "key", value: trimmedKey),
+                URLQueryItem(name: "chargingAvailability", value: availabilityID),
+            ]
+            guard let url = components.url else { throw URLError(.badURL) }
+            return url
+        case let .proxy(baseURL, _):
+            let pathURL = baseURL.appending(path: "v1/ev/availability")
+            guard var components = URLComponents(url: pathURL, resolvingAgainstBaseURL: false) else {
+                throw URLError(.badURL)
+            }
+            components.queryItems = [
+                URLQueryItem(name: "id", value: availabilityID),
+            ]
+            guard let url = components.url else { throw URLError(.badURL) }
+            return url
         }
-        components.queryItems = [
-            URLQueryItem(name: "key", value: apiKey),
-            URLQueryItem(name: "chargingAvailability", value: availabilityID),
-        ]
-        guard let url = components.url else { throw URLError(.badURL) }
-        return url
     }
 
-    private static func fetchData(url: URL, session: URLSession) async throws -> Data {
+    private static func fetchData(url: URL, transport: Transport, session: URLSession) async throws -> Data {
         try Task.checkCancellation()
-        // Live availability terms prohibit long-term local HTTP caching.
+        switch transport {
+        case .direct:
+            // Live availability terms prohibit long-term local HTTP caching.
+            var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+            request.setValue(AppConfiguration.userAgent, forHTTPHeaderField: "User-Agent")
+            let (data, response) = try await session.data(for: request)
+            try Task.checkCancellation()
+            try EVAvailabilityError.validate(response)
+            return data
+        case .proxy(_, let auth):
+            return try await fetchProxiedData(url: url, auth: auth, session: session, allowRetry: true)
+        }
+    }
+
+    private static func fetchProxiedData(
+        url: URL,
+        auth: any ProxyAuthorizing,
+        session: URLSession,
+        allowRetry: Bool
+    ) async throws -> Data {
+        let authHeader: String
+        do {
+            authHeader = try await auth.authorizationHeader(forceRefresh: !allowRetry)
+        } catch ProxyAuthError.unauthorized, ProxyAuthError.unsupported {
+            throw EVAvailabilityError.unauthorized
+        }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+        request.setValue(authHeader, forHTTPHeaderField: "Authorization")
         request.setValue(AppConfiguration.userAgent, forHTTPHeaderField: "User-Agent")
         let (data, response) = try await session.data(for: request)
         try Task.checkCancellation()
+        if let http = response as? HTTPURLResponse, http.statusCode == 401, allowRetry {
+            return try await fetchProxiedData(url: url, auth: auth, session: session, allowRetry: false)
+        }
         try EVAvailabilityError.validate(response)
         return data
     }

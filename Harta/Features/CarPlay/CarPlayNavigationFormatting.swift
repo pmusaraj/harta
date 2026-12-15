@@ -160,9 +160,12 @@ enum CarPlayNavigationFormatting {
     static func trip(from origin: Place, to destination: Place, route: MapRoute) -> CPTrip {
         let summary = route.summary
         let details = destination.address.trimmingCharacters(in: .whitespacesAndNewlines)
+        let additionalInfo = [route.trafficDelaySummary, details.isEmpty ? nil : details]
+            .compactMap { $0 }
+            .joined(separator: " · ")
         let choice = CPRouteChoice(
             summaryVariants: [summary],
-            additionalInformationVariants: details.isEmpty ? [] : [details],
+            additionalInformationVariants: additionalInfo.isEmpty ? [] : [additionalInfo],
             selectionSummaryVariants: [summary]
         )
         choice.userInfo = route

@@ -16,9 +16,9 @@ struct NearbyChargersSheet: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 case .missingKey:
                     ContentUnavailableView(
-                        "TomTom API Key Required",
+                        "EV Availability Unavailable",
                         systemImage: "bolt.slash",
-                        description: Text("Add TOMTOM_API_KEY in Configuration/Local.xcconfig to check live EV charger availability.")
+                        description: Text("Configure HARTA_PROXY_BASE_URL or TOMTOM_API_KEY in Configuration/Local.xcconfig to check live EV charger availability.")
                     )
                 case .failed(let message):
                     ContentUnavailableView {

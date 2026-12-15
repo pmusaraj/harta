@@ -31,6 +31,10 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>CKSharingSupported</key>
 	<true/>
+	<key>HartaProxyBaseURL</key>
+	<string>$(HARTA_PROXY_BASE_URL)</string>
+	<key>HartaProxyDevToken</key>
+	<string>$(HARTA_PROXY_DEV_TOKEN)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>StadiaMapsAPIKey</key>

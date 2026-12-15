@@ -6,8 +6,42 @@ struct MapRoute: Identifiable, Sendable {
     let steps: [Step]
     let seconds: Double
     let kilometers: Double
+    let trafficDelaySeconds: Double?
+    let usesLiveTraffic: Bool
+
+    init(
+        points: [Point],
+        steps: [Step],
+        seconds: Double,
+        kilometers: Double,
+        trafficDelaySeconds: Double? = nil,
+        usesLiveTraffic: Bool = false
+    ) {
+        self.points = points
+        self.steps = steps
+        self.seconds = seconds
+        self.kilometers = kilometers
+        self.trafficDelaySeconds = trafficDelaySeconds
+        self.usesLiveTraffic = usesLiveTraffic
+    }
+
     var summary: String {
         "\(max(1, Int(ceil(seconds / 60)))) min · \(kilometers.formatted(.number.precision(.fractionLength(1)))) km"
+    }
+
+    var trafficDelayMinutes: Int? {
+        guard usesLiveTraffic,
+              let delay = trafficDelaySeconds,
+              delay.isFinite,
+              delay >= 60 else {
+            return nil
+        }
+        let roundedMinutes = Int((delay / 60).rounded())
+        return roundedMinutes >= 1 ? roundedMinutes : nil
+    }
+
+    var trafficDelaySummary: String? {
+        trafficDelayMinutes.map { "+\($0) min traffic" }
     }
     struct Point: Equatable, Sendable { let latitude: Double; let longitude: Double }
     struct Step: Identifiable, Sendable {

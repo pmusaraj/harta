@@ -41,7 +41,7 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
         interfaceController: CPInterfaceController,
         mapController: CarPlayMapViewController,
         searchService: any PlaceSearching = StadiaSearchService(),
-        routeService: any RouteProviding = ValhallaRoutingService(),
+        routeService: any RouteProviding = HybridRoutingService(),
         evService: any EVAvailabilityProviding = TomTomEVAvailabilityService()
     ) {
         self.interfaceController = interfaceController

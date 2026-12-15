@@ -1,4 +1,6 @@
 // Set your key in the ignored Local.xcconfig file.
 STADIA_MAPS_API_KEY =
 TOMTOM_API_KEY =
+HARTA_PROXY_BASE_URL =
+HARTA_PROXY_DEV_TOKEN =
 #include? "Local.xcconfig"

@@ -1,0 +1,35 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "harta-proxy",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-01-01",
+  "observability": {
+    "enabled": true
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "GATEKEEPER",
+        "class_name": "HartaGatekeeper"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "HartaGatekeeper"
+      ]
+    }
+  ],
+  "vars": {
+    "APPLE_TEAM_ID": "M4XMDAF939",
+    "APPLE_BUNDLE_ID": "com.musaraj.harta",
+    "ALLOW_DEV_ATTEST": "true",
+    "DAILY_TOMTOM_LIMIT": "2200",
+    "MONTHLY_TOMTOM_LIMIT": "60000",
+    "TOMTOM_MAX_QPS": "4",
+    "PER_CLIENT_PER_MINUTE": "30",
+    "MAX_EV_NEARBY_LIMIT": "6"
+  }
+}

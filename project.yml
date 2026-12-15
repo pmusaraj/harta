@@ -18,7 +18,7 @@ settings:
     SWIFT_VERSION: "6.0"
     TARGETED_DEVICE_FAMILY: "1,2"
     GENERATE_INFOPLIST_FILE: YES
-    MARKETING_VERSION: "0.1.0"
+    MARKETING_VERSION: "1.0.1"
     CURRENT_PROJECT_VERSION: 1
     CODE_SIGN_STYLE: Automatic
     DEVELOPMENT_TEAM: M4XMDAF939
@@ -31,6 +31,7 @@ targets:
       path: Harta/Resources/Harta.entitlements
       properties:
         com.apple.developer.carplay-maps: true
+        com.apple.developer.devicecheck.appattest-environment: development
         com.apple.developer.icloud-container-identifiers: [iCloud.com.musaraj.harta]
         com.apple.developer.icloud-services: [CloudKit]
         com.apple.developer.icloud-container-environment: Development
@@ -43,6 +44,8 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         StadiaMapsAPIKey: $(STADIA_MAPS_API_KEY)
         TomTomAPIKey: $(TOMTOM_API_KEY)
+        HartaProxyBaseURL: $(HARTA_PROXY_BASE_URL)
+        HartaProxyDevToken: $(HARTA_PROXY_DEV_TOKEN)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UIBackgroundModes: [location, audio]
         CKSharingSupported: true

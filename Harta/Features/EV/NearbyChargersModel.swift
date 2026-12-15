@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 
 /// Loads and stores nearby EV charging stations with live stall availability.
@@ -13,6 +14,7 @@ final class NearbyChargersModel {
 
     private(set) var state: State = .idle
     private(set) var usingFallbackLocation = false
+    private(set) var lastLoadedCoordinate: CLLocationCoordinate2D?
     private let service: any EVAvailabilityProviding
     @ObservationIgnored private var loadTask: Task<Void, Never>?
 
@@ -31,9 +33,10 @@ final class NearbyChargersModel {
                     latitude: latitude,
                     longitude: longitude,
                     radiusMeters: 5_000,
-                    limit: 12
+                    limit: 6
                 )
                 guard !Task.isCancelled else { return }
+                lastLoadedCoordinate = CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
                 state = .loaded(stations)
             } catch is CancellationError {
                 return
