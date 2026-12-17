@@ -120,7 +120,7 @@ struct PlaceSearchRanking {
             if !combined.contains(where: { isDuplicate($0, candidate) }) { combined.append(candidate) }
         }
         let savedIDs = Set(saved.map(\.id))
-        let anchor: CLLocation? = if let latitude, let longitude, request.locality == nil {
+        let anchor: CLLocation? = if let latitude, let longitude, !request.hasLocality {
             CLLocation(latitude: latitude, longitude: longitude)
         } else { nil }
         func score(_ place: Place) -> Double {

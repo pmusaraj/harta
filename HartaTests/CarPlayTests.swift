@@ -293,17 +293,25 @@ struct CarPlayTests {
     @MainActor
     @Test func computesFullScreenAndDashboardNavigationInsets() {
         let fullBounds = CGRect(x: 0, y: 0, width: 800, height: 480)
-        #expect(CarPlayMapViewController.navigationContentInset(for: fullBounds, isNavigating: false, isDashboard: false) == .zero)
-        #expect(CarPlayMapViewController.navigationContentInset(for: fullBounds, isNavigating: false, isDashboard: true) == .zero)
+        let fullBrowse = CarPlayMapViewController.navigationContentInset(for: fullBounds, isNavigating: false, isDashboard: false)
+        #expect(fullBrowse.left == 0)
+        #expect(abs(fullBrowse.top - fullBounds.height * 0.56) < 0.001)
 
         let fullNav = CarPlayMapViewController.navigationContentInset(for: fullBounds, isNavigating: true, isDashboard: false)
-        #expect(fullNav.left > 0)
-        #expect(fullNav.top > 0)
+        #expect(abs(fullNav.left - fullBounds.width * 0.52) < 0.001)
+        #expect(abs(fullNav.top - fullBounds.height * 0.56) < 0.001)
 
         let dashboardBounds = CGRect(x: 0, y: 0, width: 400, height: 300)
+        let dashboardBrowse = CarPlayMapViewController.navigationContentInset(for: dashboardBounds, isNavigating: false, isDashboard: true)
+        #expect(dashboardBrowse.left == 0)
+        #expect(abs(dashboardBrowse.top - dashboardBounds.height * 0.35) < 0.001)
+
         let dashboardNav = CarPlayMapViewController.navigationContentInset(for: dashboardBounds, isNavigating: true, isDashboard: true)
         #expect(dashboardNav.left == 0)
         #expect(abs(dashboardNav.top - dashboardBounds.height * 0.35) < 0.001)
+
+        #expect(CarPlayMapViewController.navigationContentInset(for: fullBounds, isNavigating: false, isDashboard: false, isPreviewingRoute: true) == .zero)
+        #expect(CarPlayMapViewController.navigationContentInset(for: dashboardBounds, isNavigating: false, isDashboard: true, isPreviewingRoute: true) == .zero)
     }
 
     @Test func infoPlistDeclaresCarPlayDashboardScene() throws {

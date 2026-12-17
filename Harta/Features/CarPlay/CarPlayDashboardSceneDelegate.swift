@@ -82,6 +82,7 @@ final class CarPlayDashboardSceneDelegate: UIResponder, CPTemplateApplicationDas
 
     private func trackObservedProperties() {
         _ = locationService.fix?.timestamp
+        _ = locationService.fix?.course
         _ = FamilyMapStore.shared.showingFamily
         _ = FamilyMapStore.shared.activeStore.places
         if let nav = navigationSession.activeNavigation {
@@ -108,7 +109,7 @@ final class CarPlayDashboardSceneDelegate: UIResponder, CPTemplateApplicationDas
             }
             mapController.setNavigating(false)
             if let fix = locationService.fix {
-                mapController.locate(fix.coordinate, animated: true)
+                mapController.locate(fix.coordinate, heading: fix.course, animated: true)
             }
             return
         }

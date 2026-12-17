@@ -22,6 +22,8 @@ final class CarPlayMapViewController: UIViewController {
     private var liveEVStations: [EVStationAvailability] = []
     private var showEVLayer = false
     private var isNavigating = false
+    private var isPreviewingRoute = false
+    private var lastCenteredOnUser = false
     private var navigationZoom: Double = CarPlayMapViewController.defaultNavigationZoom
     private var lastAppliedStyleURL: URL?
     private var defaultsObserver: NSObjectProtocol?
@@ -107,17 +109,20 @@ final class CarPlayMapViewController: UIViewController {
     func setNavigating(_ navigating: Bool) {
         guard isNavigating != navigating else { return }
         isNavigating = navigating
+        isPreviewingRoute = false
         if navigating {
             navigationZoom = Self.defaultNavigationZoom
-            applyNavigationContentInsetIfNeeded()
-        } else {
-            applyNavigationContentInsetIfNeeded()
-            mapView?.setDirection(0, animated: true)
         }
+        applyNavigationContentInsetIfNeeded(recenterIfChanged: true)
     }
 
     func focus(on place: Place) {
         selectedPlace = place
+        lastCenteredOnUser = false
+        if !isNavigating {
+            isPreviewingRoute = true
+            applyNavigationContentInsetIfNeeded(recenterIfChanged: false)
+        }
         mapModel.focus(on: place)
         mapView?.setCenter(place.coordinate, zoomLevel: 16, animated: true)
         renderCurrentOverlaysAndAnnotations()
@@ -128,25 +133,36 @@ final class CarPlayMapViewController: UIViewController {
         renderCurrentOverlaysAndAnnotations()
     }
 
-    func locate(_ coordinate: CLLocationCoordinate2D, zoom: Double = 15, animated: Bool = true) {
+    func locate(
+        _ coordinate: CLLocationCoordinate2D,
+        heading: CLLocationDirection? = nil,
+        zoom: Double = 15,
+        animated: Bool = true
+    ) {
         userCoordinate = coordinate
-        mapModel.locate(coordinate)
+        isPreviewingRoute = false
+        lastCenteredOnUser = true
+        mapModel.locate(coordinate, direction: heading)
+        applyNavigationContentInsetIfNeeded(recenterIfChanged: false)
         if let mapView {
             let targetZoom = max(mapView.zoomLevel, zoom)
-            mapView.setCenter(coordinate, zoomLevel: targetZoom, animated: animated)
+            let targetDirection = heading.map(MapModel.normalizedDirection) ?? mapView.direction
+            mapView.setCenter(coordinate, zoomLevel: targetZoom, direction: targetDirection, animated: animated)
         }
         renderCurrentOverlaysAndAnnotations()
     }
 
     func followNavigation(coordinate: CLLocationCoordinate2D, heading: CLLocationDirection?, animated: Bool = true) {
         userCoordinate = coordinate
-        mapModel.locate(coordinate)
+        isPreviewingRoute = false
+        lastCenteredOnUser = true
+        mapModel.locate(coordinate, direction: heading)
         if !isNavigating {
             isNavigating = true
         }
-        applyNavigationContentInsetIfNeeded()
+        applyNavigationContentInsetIfNeeded(recenterIfChanged: false)
         if let mapView {
-            let targetDirection = heading ?? mapView.direction
+            let targetDirection = heading.map(MapModel.normalizedDirection) ?? mapView.direction
             mapView.setCenter(coordinate, zoomLevel: navigationZoom, direction: targetDirection, animated: animated)
         }
         renderCurrentOverlaysAndAnnotations()
@@ -154,6 +170,7 @@ final class CarPlayMapViewController: UIViewController {
 
     func pan(by translation: CGPoint) {
         guard let mapView else { return }
+        lastCenteredOnUser = false
         let anchor = mapAnchorPoint(in: mapView)
         let targetScreenPoint = CGPoint(
             x: anchor.x - translation.x,
@@ -165,6 +182,7 @@ final class CarPlayMapViewController: UIViewController {
 
     func pan(in direction: CPMapTemplate.PanDirection) {
         guard let mapView else { return }
+        lastCenteredOnUser = false
         let dx: CGFloat = if direction.contains(.left) {
             -mapView.bounds.width * 0.25
         } else if direction.contains(.right) {
@@ -221,11 +239,21 @@ final class CarPlayMapViewController: UIViewController {
             remaining: remainingPoints,
             hasProgress: hasProgress
         )
-        guard let mapView else { return }
+        guard let mapView else {
+            if route == nil { isPreviewingRoute = false }
+            return
+        }
         coordinator.fitsRouteCamera = false
         coordinator.updateRoute(on: mapView, directions: directionsModel, animated: animated)
 
-        if fitBounds, let route, !route.points.isEmpty {
+        if route == nil {
+            isPreviewingRoute = false
+            applyNavigationContentInsetIfNeeded(recenterIfChanged: true)
+        } else if fitBounds, let route, !route.points.isEmpty {
+            isPreviewingRoute = true
+            lastCenteredOnUser = false
+            applyNavigationContentInsetIfNeeded(recenterIfChanged: false)
+            mapView.setDirection(0, animated: false)
             var coordinates = route.points.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
             if coordinates.count == 1, let first = coordinates.first {
                 mapView.setCenter(first, zoomLevel: 16, animated: animated)
@@ -262,23 +290,35 @@ final class CarPlayMapViewController: UIViewController {
 
     // MARK: - Private
 
-    static func navigationContentInset(for bounds: CGRect, isNavigating: Bool, isDashboard: Bool) -> UIEdgeInsets {
-        guard isNavigating, bounds.width > 0, bounds.height > 0 else { return .zero }
+    static func navigationContentInset(
+        for bounds: CGRect,
+        isNavigating: Bool,
+        isDashboard: Bool,
+        isPreviewingRoute: Bool = false
+    ) -> UIEdgeInsets {
+        guard !isPreviewingRoute, bounds.width > 0, bounds.height > 0 else { return .zero }
         if isDashboard {
             return UIEdgeInsets(top: bounds.height * 0.35, left: 0, bottom: 0, right: 0)
         }
-        return UIEdgeInsets(top: bounds.height * 0.56, left: bounds.width * 0.52, bottom: 0, right: 0)
+        if isNavigating {
+            return UIEdgeInsets(top: bounds.height * 0.56, left: bounds.width * 0.52, bottom: 0, right: 0)
+        }
+        return UIEdgeInsets(top: bounds.height * 0.56, left: 0, bottom: 0, right: 0)
     }
 
-    private func applyNavigationContentInsetIfNeeded() {
+    private func applyNavigationContentInsetIfNeeded(recenterIfChanged: Bool = true) {
         guard let mapView, mapView.bounds.width > 0, mapView.bounds.height > 0 else { return }
         let targetInset = Self.navigationContentInset(
             for: mapView.bounds,
             isNavigating: isNavigating,
-            isDashboard: isDashboard
+            isDashboard: isDashboard,
+            isPreviewingRoute: isPreviewingRoute
         )
         if mapView.contentInset != targetInset {
             mapView.contentInset = targetInset
+            if recenterIfChanged, lastCenteredOnUser, let userCoordinate {
+                mapView.setCenter(userCoordinate, zoomLevel: mapView.zoomLevel, direction: mapView.direction, animated: false)
+            }
         }
     }
 

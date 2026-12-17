@@ -58,4 +58,28 @@ struct VoiceCommandTests {
         #expect(command.mode == .walking)
     }
 
+    @Test func sanitizesModelLocalitiesAndNormalizesBlankRequestLocalities() {
+        #expect(AppleVoiceCommandExtractor.sanitizedLocality(nil, utterance: "find coffee") == nil)
+        #expect(AppleVoiceCommandExtractor.sanitizedLocality("", utterance: "find coffee") == nil)
+        #expect(AppleVoiceCommandExtractor.sanitizedLocality("   ", utterance: "find coffee") == nil)
+        #expect(AppleVoiceCommandExtractor.sanitizedLocality("none", utterance: "find coffee") == nil)
+        #expect(AppleVoiceCommandExtractor.sanitizedLocality("nil", utterance: "find coffee") == nil)
+        #expect(AppleVoiceCommandExtractor.sanitizedLocality("null", utterance: "find coffee") == nil)
+        #expect(AppleVoiceCommandExtractor.sanitizedLocality("nearby", utterance: "find coffee nearby") == nil)
+        #expect(AppleVoiceCommandExtractor.sanitizedLocality("current location", utterance: "find coffee near my current location") == nil)
+        #expect(AppleVoiceCommandExtractor.sanitizedLocality("Paris", utterance: "find coffee") == nil)
+
+        #expect(AppleVoiceCommandExtractor.sanitizedLocality("Toronto", utterance: "coffee Toronto") == "Toronto")
+        #expect(AppleVoiceCommandExtractor.sanitizedLocality("Montreal", utterance: "find bakery in Montreal") == "Montreal")
+
+        let blankInit = PlaceSearchRequest(destination: "coffee", locality: "   ")
+        #expect(blankInit.locality == nil)
+        #expect(!blankInit.hasLocality)
+        #expect(blankInit.query == "coffee")
+
+        let trailingIn = PlaceSearchRequest(text: "coffee in   ")
+        #expect(trailingIn.locality == nil)
+        #expect(!trailingIn.hasLocality)
+    }
+
 }

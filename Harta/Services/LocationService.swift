@@ -87,7 +87,13 @@ final class LocationService: NSObject, @preconcurrency CLLocationManagerDelegate
             guard isFreshEnough else { return }
         }
         lastTimestamp = location.timestamp
-        fix = LocationFix(timestamp: location.timestamp, latitude: location.coordinate.latitude, longitude: location.coordinate.longitude)
+        let course = Self.resolvedCourse(for: location, previousFix: fix)
+        fix = LocationFix(
+            timestamp: location.timestamp,
+            latitude: location.coordinate.latitude,
+            longitude: location.coordinate.longitude,
+            course: course
+        )
         error = nil
         errorMessage = nil
         isLocating = false
@@ -106,6 +112,22 @@ final class LocationService: NSObject, @preconcurrency CLLocationManagerDelegate
             && location.horizontalAccuracy >= 0
             && location.timestamp.timeIntervalSince(now) <= 5
             && now.timeIntervalSince(location.timestamp) <= 15
+    }
+
+    nonisolated static func resolvedCourse(for location: CLLocation, previousFix: LocationFix?) -> CLLocationDirection? {
+        if location.course >= 0, location.course.isFinite,
+           location.courseAccuracy < 0 || location.courseAccuracy <= 45 {
+            return MapModel.normalizedDirection(location.course)
+        }
+        if let previousFix {
+            let previous = CLLocation(latitude: previousFix.latitude, longitude: previousFix.longitude)
+            if location.distance(from: previous) >= 5,
+               let bearing = NavigationModel.bearing(from: previousFix.coordinate, to: location.coordinate) {
+                return MapModel.normalizedDirection(bearing)
+            }
+            return previousFix.course
+        }
+        return nil
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {

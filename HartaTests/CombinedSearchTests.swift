@@ -69,6 +69,16 @@ struct CombinedSearchTests {
         #expect(await service.requests.last?.latitude == 10)
     }
 
+    @Test func blankLocalityPreservesGPSBiasInSearchModel() async {
+        let service = CombinedSearchService()
+        let model = SearchModel(service: service)
+        let request = PlaceSearchRequest(destination: "coffee", locality: "   ")
+        await model.submit(request: request, latitude: 10, longitude: 20, currentLocation: gps)?.value
+        #expect(await service.requests.last?.query == "coffee")
+        #expect(await service.requests.last?.latitude == gps.latitude)
+        #expect(await service.requests.last?.longitude == gps.longitude)
+    }
+
     @Test func mergesOnlineResultsAndRejectsStaleCompletion() async {
         let service = ControlledSearchService()
         let model = SearchModel(service: service)

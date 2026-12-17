@@ -97,6 +97,7 @@ struct SearchPanel: View {
                             SearchPlaceRow(place: place, store: store, onSelect: selectPlace)
                             if place.id != model.results.last?.id { Divider() }
                         }
+                        if !model.suggestions.isEmpty { Divider() }
                     } else if model.suggestions.isEmpty && model.hasSearched && !model.isSearching && model.errorMessage == nil {
                         Text("No places found. Try another name or address.").foregroundStyle(.secondary)
                     } else if !model.hasSearched && voice.status == nil && voice.errorMessage == nil && voice.candidates.isEmpty {
@@ -126,7 +127,8 @@ struct SearchPanel: View {
                     }
                     ForEach(model.suggestions) { suggestion in
                         Button {
-                            model.selectSuggestion(suggestion) { place in select(place, command: nil) }
+                            let activeCommand = voice.command
+                            model.selectSuggestion(suggestion) { place in select(place, command: activeCommand) }
                         } label: {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(suggestion.name).foregroundStyle(.primary)
@@ -171,9 +173,10 @@ struct SearchPanel: View {
         .onChange(of: voice.candidates) { _, places in
             if !places.isEmpty { AccessibilityNotification.Announcement("Choose a saved place").post() }
         }
-        .onChange(of: model.results) { _, places in
-            if voice.command != nil {
-                let announcement = places.count == 1 ? "1 place found" : "\(places.count) places found"
+        .onChange(of: model.isSearching) { wasSearching, isSearching in
+            if wasSearching, !isSearching, voice.command != nil, model.hasSearched, model.errorMessage == nil {
+                let count = model.results.count + model.suggestions.count
+                let announcement = count == 1 ? "1 place found" : "\(count) places found"
                 AccessibilityNotification.Announcement(announcement).post()
             }
         }

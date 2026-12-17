@@ -37,7 +37,7 @@ final class SearchModel {
         let fix = currentLocation.flatMap { abs($0.timestamp.timeIntervalSinceNow) < 120 ? $0 : nil }
         var biasLatitude: Double? = latitude
         var biasLongitude: Double? = longitude
-        if request.locality != nil {
+        if request.hasLocality {
             biasLatitude = nil; biasLongitude = nil
         } else if request.area != .map, let fix {
             biasLatitude = fix.latitude; biasLongitude = fix.longitude
@@ -66,8 +66,10 @@ final class SearchModel {
             do {
                 if autocomplete {
                     try await Task.sleep(for: .milliseconds(400))
-                    let suggestions = try await service.suggestions(query: request.query, latitude: searchLatitude, longitude: searchLongitude)
-                    try Task.checkCancellation()
+                }
+                let suggestions = try await service.suggestions(query: request.query, latitude: searchLatitude, longitude: searchLongitude)
+                try Task.checkCancellation()
+                if autocomplete || !suggestions.isEmpty {
                     guard let self, self.generation == requestID else { return }
                     self.suggestions = suggestions.filter { suggestion in !self.results.contains { $0.id == suggestion.id } }
                     self.isSearching = false

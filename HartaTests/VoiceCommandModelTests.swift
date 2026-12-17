@@ -151,4 +151,72 @@ struct VoiceCommandModelTests {
         #expect(await service.queries == ["tennis club"])
     }
 
+    @Test(.timeLimit(.minutes(1))) func voiceSearchUsesLocalizedSuggestionsFirstAndFallsBackWhenEmpty() async {
+        actor LocalizedVoiceSearchService: PlaceSearching {
+            struct Call: Equatable, Sendable {
+                let query: String
+                let latitude: Double?
+                let longitude: Double?
+            }
+
+            private(set) var suggestionCalls: [Call] = []
+            private(set) var searchCalls: [Call] = []
+            var returnedSuggestions: [PlaceSuggestion] = []
+
+            func setReturnedSuggestions(_ suggestions: [PlaceSuggestion]) {
+                returnedSuggestions = suggestions
+            }
+
+            func suggestions(query: String, latitude: Double?, longitude: Double?) async throws -> [PlaceSuggestion] {
+                suggestionCalls.append(Call(query: query, latitude: latitude, longitude: longitude))
+                return returnedSuggestions
+            }
+
+            func search(query: String, latitude: Double?, longitude: Double?) async throws -> [Place] {
+                searchCalls.append(Call(query: query, latitude: latitude, longitude: longitude))
+                return [Place(id: "fallback", name: query, address: "", latitude: latitude ?? 0, longitude: longitude ?? 0)]
+            }
+        }
+
+        let file = URL.temporaryDirectory.appending(path: "voice-localized-\(UUID()).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let saved = SavedPlacesStore(fileURL: file)
+        let savedMatch = Place(id: "dup-id", name: "Union Station Cafe", address: "Toronto, ON", latitude: 43.645, longitude: -79.38)
+        saved.toggle(savedMatch)
+
+        let service = LocalizedVoiceSearchService()
+        await service.setReturnedSuggestions([
+            PlaceSuggestion(id: "dup-id", name: "Union Station Cafe", address: "Toronto, ON"),
+            PlaceSuggestion(id: "osm:union", name: "Toronto Union Station", address: "Toronto, ON"),
+        ])
+
+        let speech = TestVoiceTranscriber()
+        let search = SearchModel(service: service)
+        let model = VoiceCommandModel(makeTranscriber: { speech }, extractor: TestVoiceExtractor())
+        let gps = LocationFix(latitude: 43.6532, longitude: -79.3832)
+
+        let task = model.start(store: saved, search: search, latitude: 45.5, longitude: -73.5, currentLocation: { gps })
+        while speech.continuation == nil { await Task.yield() }
+        speech.finish("Find Union Station")
+        await task.value
+        while search.isSearching { await Task.yield() }
+
+        #expect(await service.suggestionCalls == [.init(query: "Union Station", latitude: gps.latitude, longitude: gps.longitude)])
+        #expect(await service.searchCalls.isEmpty)
+        #expect(search.results.map(\.id) == ["dup-id"])
+        #expect(search.suggestions.map(\.id) == ["osm:union"])
+
+        await service.setReturnedSuggestions([])
+        let fallbackSpeech = TestVoiceTranscriber()
+        let fallbackModel = VoiceCommandModel(makeTranscriber: { fallbackSpeech }, extractor: TestVoiceExtractor())
+        let fallbackTask = fallbackModel.start(store: store(), search: search, latitude: 45.5, longitude: -73.5, currentLocation: { gps })
+        while fallbackSpeech.continuation == nil { await Task.yield() }
+        fallbackSpeech.finish("455 Rue de la Gauchetiere")
+        await fallbackTask.value
+        while search.isSearching { await Task.yield() }
+
+        #expect(await service.searchCalls == [.init(query: "455 Rue de la Gauchetiere", latitude: gps.latitude, longitude: gps.longitude)])
+        #expect(search.results.first?.id == "fallback")
+    }
+
 }

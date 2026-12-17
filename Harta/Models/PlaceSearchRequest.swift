@@ -6,11 +6,20 @@ struct PlaceSearchRequest: Equatable, Sendable {
     var locality: String?
     var area: Area = .automatic
 
-    var query: String { [destination, locality].compactMap { $0 }.joined(separator: " ") }
+    var hasLocality: Bool {
+        !(locality?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+    }
+
+    var query: String {
+        let trimmedLocality = locality?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let components = [destination, (trimmedLocality?.isEmpty == false) ? trimmedLocality : nil]
+        return components.compactMap { $0 }.joined(separator: " ")
+    }
 
     init(destination: String, locality: String? = nil, area: Area = .automatic) {
         self.destination = destination
-        self.locality = locality
+        let trimmedLocality = locality?.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.locality = (trimmedLocality?.isEmpty == false) ? trimmedLocality : nil
         self.area = area
     }
 
@@ -33,8 +42,11 @@ struct PlaceSearchRequest: Equatable, Sendable {
         }
         for separator in [" in ", " near "] {
             if let range = text.range(of: separator, options: [.caseInsensitive, .backwards]) {
-                locality = String(text[range.upperBound...]).trimmingCharacters(in: .whitespaces)
-                text = String(text[..<range.lowerBound])
+                let candidate = String(text[range.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+                if !candidate.isEmpty {
+                    locality = candidate
+                    text = String(text[..<range.lowerBound])
+                }
                 break
             }
         }

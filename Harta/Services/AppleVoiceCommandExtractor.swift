@@ -7,6 +7,23 @@ struct AppleVoiceCommandExtractor: VoiceCommandExtracting {
         SystemLanguageModel.default.isAvailable && SystemLanguageModel.default.supportsLocale()
     }
 
+    nonisolated static func sanitizedLocality(_ raw: String?, utterance: String) -> String? {
+        guard let raw else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+        let normalized = VoiceCommand.normalized(trimmed)
+        guard !normalized.isEmpty else { return nil }
+        let rejected: Set<String> = [
+            "nil", "null", "none", "n a", "na", "unknown", "unspecified",
+            "nearby", "near me", "near here", "here", "local", "around me", "around here",
+            "current location", "my location", "this area", "the map", "map area"
+        ]
+        guard !rejected.contains(normalized) else { return nil }
+        let utteranceWords = Set(VoiceCommand.normalized(utterance).split(separator: " ").map(String.init))
+        let localityWords = normalized.split(separator: " ").map(String.init)
+        guard localityWords.allSatisfy(utteranceWords.contains) else { return nil }
+        return trimmed
+    }
+
     func extract(_ utterance: String) async throws -> VoiceCommand {
         let fallback = try BasicVoiceCommandParser.parse(utterance)
         // Explicit saved aliases are deterministic, including when Apple Intelligence is off.
@@ -36,7 +53,8 @@ struct AppleVoiceCommandExtractor: VoiceCommandExtracting {
             }
             // Explicit spatial intent from the utterance wins over model-generated qualifiers.
             let parsed = PlaceSearchRequest(text: destination)
-            let locality = fallback.locality ?? (fallback.area == .automatic ? result.locality : nil)
+            let modelLocality = Self.sanitizedLocality(result.locality, utterance: utterance)
+            let locality = fallback.locality ?? (fallback.area == .automatic ? modelLocality : nil)
             return VoiceCommand(action: result.action == .directions ? .directions : .search,
                                 destination: parsed.destination, locality: locality,
                                 mode: fallback.mode ?? mode,

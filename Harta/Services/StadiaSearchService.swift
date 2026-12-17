@@ -17,7 +17,7 @@ actor StadiaSearchService: PlaceSearching {
     }
 
     func suggestions(query: String, latitude: Double?, longitude: Double?) async throws -> [PlaceSuggestion] {
-        guard query.trimmingCharacters(in: .whitespacesAndNewlines).count >= 3 else { return [] }
+        guard query.trimmingCharacters(in: .whitespacesAndNewlines).count >= 2 else { return [] }
         return try await fetch("autocomplete", items: searchItems(query, latitude, longitude)).suggestions
     }
 

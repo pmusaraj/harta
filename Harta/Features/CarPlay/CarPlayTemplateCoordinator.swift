@@ -160,8 +160,8 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
         let recenterButton = CPMapButton { [weak self] _ in
             guard let self else { return }
             self.followsUserWhileBrowsing = true
-            if let coord = self.locationService.fix?.coordinate {
-                self.mapController.locate(coord, zoom: 15, animated: true)
+            if let fix = self.locationService.fix {
+                self.mapController.locate(fix.coordinate, heading: fix.course, zoom: 15, animated: true)
             }
         }
         recenterButton.image = symbolImage("location.fill")
@@ -366,30 +366,39 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
         }
 
         if let suggestion = item.userInfo as? PlaceSuggestion {
-            let capturedSearchService = searchService
-            previewTask?.cancel()
-            previewTask = Task { [weak self] in
-                guard let self else {
-                    completionHandler()
-                    return
-                }
-                do {
-                    let resolved = try await capturedSearchService.resolve(suggestion)
-                    guard !Task.isCancelled else {
-                        completionHandler()
-                        return
-                    }
-                    self.interfaceController?.popToRootTemplate(animated: true) { _, _ in }
-                    self.previewRoute(to: resolved)
-                    completionHandler()
-                } catch {
-                    completionHandler()
-                }
-            }
+            resolveAndPreview(suggestion, completion: completionHandler)
             return
         }
 
         completionHandler()
+    }
+
+    private func resolveAndPreview(_ suggestion: PlaceSuggestion, completion: @escaping () -> Void) {
+        let capturedSearchService = searchService
+        previewTask?.cancel()
+        previewTask = Task { [weak self] in
+            guard let self else {
+                completion()
+                return
+            }
+            do {
+                let resolved = try await capturedSearchService.resolve(suggestion)
+                guard !Task.isCancelled else {
+                    completion()
+                    return
+                }
+                self.interfaceController?.popToRootTemplate(animated: true) { _, _ in }
+                self.previewRoute(to: resolved)
+                completion()
+            } catch is CancellationError {
+                completion()
+            } catch {
+                completion()
+                if !Task.isCancelled {
+                    self.presentAlert(title: "Place Unavailable", message: error.localizedDescription)
+                }
+            }
+        }
     }
 
     func searchTemplateSearchButtonPressed(_ searchTemplate: CPSearchTemplate) {
@@ -455,6 +464,7 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
                     _ = self.voiceSearchModel.isSearching
                     _ = self.voiceSearchModel.hasSearched
                     _ = self.voiceSearchModel.results
+                    _ = self.voiceSearchModel.suggestions
                     _ = self.voiceSearchModel.errorMessage
                 } onChange: {
                     continuation.finish()
@@ -483,7 +493,7 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
         if !voiceModel.candidates.isEmpty {
             let places = voiceModel.candidates
             finishVoiceSearchAndDismiss {
-                self.presentVoiceResults(places, title: "Choose Destination")
+                self.presentVoiceResults(places: places, suggestions: [], title: "Choose Destination")
             }
             return true
         }
@@ -494,12 +504,13 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
             return true
         }
         if voiceSearchModel.hasSearched && !voiceSearchModel.isSearching {
-            if !voiceSearchModel.results.isEmpty {
-                let places = voiceSearchModel.results
+            let places = voiceSearchModel.results
+            let suggestions = voiceSearchModel.suggestions
+            if !places.isEmpty || !suggestions.isEmpty {
                 let queryTitle = voiceModel.command?.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 let title = queryTitle.isEmpty ? "Voice Results" : queryTitle
                 finishVoiceSearchAndDismiss {
-                    self.presentVoiceResults(places, title: title)
+                    self.presentVoiceResults(places: places, suggestions: suggestions, title: title)
                 }
             } else if let error = voiceSearchModel.errorMessage {
                 finishVoiceSearchAndDismiss {
@@ -552,8 +563,8 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
         }
     }
 
-    private func presentVoiceResults(_ places: [Place], title: String) {
-        let items: [CPListItem] = places.prefix(12).map { place in
+    private func presentVoiceResults(places: [Place], suggestions: [PlaceSuggestion] = [], title: String) {
+        var items: [CPListItem] = places.map { place in
             let item = CPListItem(
                 text: place.name,
                 detailText: place.address.isEmpty ? place.coordinateLabel : place.address
@@ -566,7 +577,20 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
             }
             return item
         }
-        let template = CPListTemplate(title: title, sections: [CPListSection(items: items)])
+        let existingIDs = Set(places.map(\.id))
+        for suggestion in suggestions where !existingIDs.contains(suggestion.id) {
+            let item = CPListItem(text: suggestion.name, detailText: suggestion.address)
+            item.accessoryType = .disclosureIndicator
+            item.handler = { [weak self] _, completion in
+                guard let self else {
+                    completion()
+                    return
+                }
+                self.resolveAndPreview(suggestion, completion: completion)
+            }
+            items.append(item)
+        }
+        let template = CPListTemplate(title: title, sections: [CPListSection(items: Array(items.prefix(12)))])
         interfaceController?.pushTemplate(template, animated: true) { _, _ in }
     }
 
@@ -645,6 +669,9 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
         mapController.showRoute(nil, fitBounds: false)
         mapController.clearSelection()
         followsUserWhileBrowsing = true
+        if let fix = locationService.fix {
+            mapController.locate(fix.coordinate, heading: fix.course, animated: true)
+        }
         updateMapButtons(isNavigating: false)
         updateBarButtons(isNavigating: false, isMuted: true, isEVLayerEnabled: isEVLayerEnabled)
     }
@@ -731,6 +758,7 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
 
     private func trackObservedProperties() {
         _ = locationService.fix?.timestamp
+        _ = locationService.fix?.course
         _ = navigationSession.lastArrival?.navigationID
         _ = evAvailability.stations.count
         _ = evAvailability.lastCheckedCoordinate?.latitude
@@ -789,7 +817,7 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
             updateBarButtons(isNavigating: false, isMuted: true, isEVLayerEnabled: isEVLayerEnabled)
             if let fix = locationService.fix {
                 if followsUserWhileBrowsing {
-                    mapController.locate(fix.coordinate, animated: true)
+                    mapController.locate(fix.coordinate, heading: fix.course, animated: true)
                 } else {
                     mapController.updateUserLocation(fix.coordinate)
                 }
