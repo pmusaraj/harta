@@ -217,33 +217,291 @@ struct NavigationTests {
         }
     }
 
-    @Test func autoEndsWhenDestinationWithin200Metres() {
-        #expect(NavigationModel.arrivalDistanceThresholdMeters == 200)
+    private func offsetNorth(of base: CLLocationCoordinate2D, meters: Double) -> CLLocationCoordinate2D {
+        CLLocationCoordinate2D(latitude: base.latitude + meters / 111_140.0, longitude: base.longitude)
+    }
 
-        let destination = CLLocationCoordinate2D(latitude: 45.5000, longitude: -73.5700)
-        let within150m = CLLocationCoordinate2D(latitude: 45.5013, longitude: -73.5700)
-        let outside300m = CLLocationCoordinate2D(latitude: 45.5027, longitude: -73.5700)
+    @Test func arrivalDetectorRejectsFalsePositives() {
+        let dest = CLLocationCoordinate2D(latitude: 45.5000, longitude: -73.5700)
+        let t0 = Date(timeIntervalSinceReferenceDate: 1_000)
 
-        #expect(NavigationModel.isWithinArrivalDistance(coordinate: within150m, destination: destination))
-        #expect(!NavigationModel.isWithinArrivalDistance(coordinate: outside300m, destination: destination))
-        #expect(NavigationModel.isWithinArrivalDistance(coordinate: outside300m, destination: destination, remainingDistanceMeters: 200))
-        #expect(NavigationModel.isWithinArrivalDistance(coordinate: outside300m, destination: destination, remainingDistanceMeters: 199.9))
-        #expect(!NavigationModel.isWithinArrivalDistance(coordinate: outside300m, destination: destination, remainingDistanceMeters: 250))
-        #expect(NavigationModel.isWithinArrivalDistance(coordinate: within150m, destination: destination, remainingDistanceMeters: .nan))
-        #expect(!NavigationModel.isWithinArrivalDistance(coordinate: outside300m, destination: destination, remainingDistanceMeters: -1))
+        // 150 m on-route does not arrive.
+        var detector = ArrivalDetector(destination: dest, mode: .driving)
+        #expect(!detector.evaluate(.init(
+            coordinate: offsetNorth(of: dest, meters: 150),
+            timestamp: t0,
+            reportedSpeedMetersPerSecond: 1,
+            remainingRouteDistanceMeters: 150,
+            remainingStepCount: 1
+        )).arrived)
 
-        let place = Place(id: "arrive-200m", name: "Cafe", address: "", latitude: destination.latitude, longitude: destination.longitude)
+        // 25 m straight-line overpass/parallel road with 4 steps and 600 m remaining does not arrive.
+        detector.reset()
+        #expect(!detector.evaluate(.init(
+            coordinate: offsetNorth(of: dest, meters: 25),
+            timestamp: t0,
+            reportedSpeedMetersPerSecond: 8,
+            remainingRouteDistanceMeters: 600,
+            remainingStepCount: 4
+        )).arrived)
+
+        // High-speed pass-by (18 m/s) at 20 m does not arrive.
+        detector.reset()
+        #expect(!detector.evaluate(.init(
+            coordinate: offsetNorth(of: dest, meters: 20),
+            timestamp: t0,
+            reportedSpeedMetersPerSecond: 18,
+            remainingRouteDistanceMeters: 20,
+            remainingStepCount: 1
+        )).arrived)
+
+        // Poor GPS accuracy (65 m) does not arrive.
+        detector.reset()
+        #expect(!detector.evaluate(.init(
+            coordinate: offsetNorth(of: dest, meters: 5),
+            timestamp: t0,
+            horizontalAccuracyMeters: 65,
+            reportedSpeedMetersPerSecond: 0,
+            remainingRouteDistanceMeters: 5,
+            remainingStepCount: 1
+        )).arrived)
+
+        // Stopped at a red light 65 m away on-route for 20 s does not arrive.
+        detector.reset()
+        for offset in stride(from: 0.0, through: 20.0, by: 5.0) {
+            #expect(!detector.evaluate(.init(
+                coordinate: offsetNorth(of: dest, meters: 65),
+                timestamp: t0.addingTimeInterval(offset),
+                reportedSpeedMetersPerSecond: 0,
+                remainingRouteDistanceMeters: 65,
+                remainingStepCount: 1
+            )).arrived)
+        }
+
+        // Off-route missed turn moving away from pin does not arrive.
+        detector.reset()
+        #expect(!detector.evaluate(.init(
+            coordinate: offsetNorth(of: dest, meters: 80),
+            timestamp: t0,
+            reportedSpeedMetersPerSecond: 0,
+            remainingRouteDistanceMeters: 400,
+            remainingStepCount: 4,
+            isCompletelyOffRoute: true
+        )).arrived)
+        #expect(!detector.evaluate(.init(
+            coordinate: offsetNorth(of: dest, meters: 95),
+            timestamp: t0.addingTimeInterval(10),
+            reportedSpeedMetersPerSecond: 0,
+            remainingRouteDistanceMeters: 420,
+            remainingStepCount: 4,
+            isCompletelyOffRoute: true
+        )).arrived)
+
+        // Backward timestamp does not falsely complete dwell.
+        detector.reset()
+        #expect(!detector.evaluate(.init(
+            coordinate: offsetNorth(of: dest, meters: 45),
+            timestamp: t0.addingTimeInterval(10),
+            reportedSpeedMetersPerSecond: 0,
+            remainingRouteDistanceMeters: 45,
+            remainingStepCount: 1
+        )).arrived)
+        #expect(!detector.evaluate(.init(
+            coordinate: offsetNorth(of: dest, meters: 45),
+            timestamp: t0.addingTimeInterval(2),
+            reportedSpeedMetersPerSecond: 0,
+            remainingRouteDistanceMeters: 45,
+            remainingStepCount: 1
+        )).arrived)
+    }
+
+    @Test func arrivalDetectorHandlesTiersSpeedFallbackAndRerouteSuppression() {
+        let dest = CLLocationCoordinate2D(latitude: 45.5000, longitude: -73.5700)
+        let t0 = Date(timeIntervalSinceReferenceDate: 2_000)
+
+        // Engine complete wins unconditionally.
+        var detector = ArrivalDetector(destination: dest, mode: .driving)
+        let engineResult = detector.evaluate(.init(coordinate: offsetNorth(of: dest, meters: 200), timestamp: t0, engineCompleted: true))
+        #expect(engineResult.arrived)
+        #expect(engineResult.reason == .engineComplete)
+
+        // Mode-specific Tier 1 tight proximity.
+        for (mode, meters) in [(TravelMode.driving, 22.0), (.cycling, 18.0), (.walking, 12.0)] {
+            var modeDetector = ArrivalDetector(destination: dest, mode: mode)
+            let result = modeDetector.evaluate(.init(
+                coordinate: offsetNorth(of: dest, meters: meters),
+                timestamp: t0,
+                reportedSpeedMetersPerSecond: 2,
+                remainingRouteDistanceMeters: meters,
+                remainingStepCount: 1
+            ))
+            #expect(result.arrived)
+            #expect(result.reason == .tightProximity)
+        }
+
+        // Tier 2 street-parking dwell (45 m, <= 2 m/s for 5 s), resetting if speed rises before 5 s.
+        detector.reset()
+        #expect(!detector.evaluate(.init(
+            coordinate: offsetNorth(of: dest, meters: 45),
+            timestamp: t0,
+            reportedSpeedMetersPerSecond: 1.0,
+            remainingRouteDistanceMeters: 45,
+            remainingStepCount: 1
+        )).arrived)
+        #expect(!detector.evaluate(.init(
+            coordinate: offsetNorth(of: dest, meters: 45),
+            timestamp: t0.addingTimeInterval(3),
+            reportedSpeedMetersPerSecond: 4.0,
+            remainingRouteDistanceMeters: 45,
+            remainingStepCount: 1
+        )).arrived)
+        #expect(!detector.evaluate(.init(
+            coordinate: offsetNorth(of: dest, meters: 45),
+            timestamp: t0.addingTimeInterval(6),
+            reportedSpeedMetersPerSecond: 0.5,
+            remainingRouteDistanceMeters: 45,
+            remainingStepCount: 1
+        )).arrived)
+        #expect(!detector.evaluate(.init(
+            coordinate: offsetNorth(of: dest, meters: 45),
+            timestamp: t0.addingTimeInterval(10),
+            reportedSpeedMetersPerSecond: 0.5,
+            remainingRouteDistanceMeters: 45,
+            remainingStepCount: 1
+        )).arrived)
+        let streetPark = detector.evaluate(.init(
+            coordinate: offsetNorth(of: dest, meters: 45),
+            timestamp: t0.addingTimeInterval(11),
+            reportedSpeedMetersPerSecond: 0.5,
+            remainingRouteDistanceMeters: 45,
+            remainingStepCount: 1
+        ))
+        #expect(streetPark.arrived)
+        #expect(streetPark.reason == .streetParkDwell)
+
+        // Tier 2 pass-by fast path: passes within 30 m, then stops at 55 m for 3 s.
+        detector.reset()
+        #expect(!detector.evaluate(.init(
+            coordinate: offsetNorth(of: dest, meters: 30),
+            timestamp: t0,
+            reportedSpeedMetersPerSecond: 14,
+            remainingRouteDistanceMeters: 30,
+            remainingStepCount: 1
+        )).arrived)
+        #expect(!detector.evaluate(.init(
+            coordinate: offsetNorth(of: dest, meters: 55),
+            timestamp: t0.addingTimeInterval(4),
+            reportedSpeedMetersPerSecond: 0.5,
+            remainingRouteDistanceMeters: 55,
+            remainingStepCount: 1
+        )).arrived)
+        let passBy = detector.evaluate(.init(
+            coordinate: offsetNorth(of: dest, meters: 55),
+            timestamp: t0.addingTimeInterval(7),
+            reportedSpeedMetersPerSecond: 0.5,
+            remainingRouteDistanceMeters: 55,
+            remainingStepCount: 1
+        ))
+        #expect(passBy.arrived)
+        #expect(passBy.reason == .passByDwell)
+
+        // Tier 3 large parking lot: off-route at 95 m -> drives closer to 75 m -> stops 7 s even with > 2 steps remaining.
+        detector.reset()
+        let lotEntry = detector.evaluate(.init(
+            coordinate: offsetNorth(of: dest, meters: 95),
+            timestamp: t0,
+            reportedSpeedMetersPerSecond: 5,
+            remainingRouteDistanceMeters: 300,
+            remainingStepCount: 4,
+            isCompletelyOffRoute: true
+        ))
+        #expect(!lotEntry.arrived)
+        #expect(!lotEntry.suppressRerouting)
+        let lotCloserMoving = detector.evaluate(.init(
+            coordinate: offsetNorth(of: dest, meters: 75),
+            timestamp: t0.addingTimeInterval(5),
+            reportedSpeedMetersPerSecond: 4,
+            remainingRouteDistanceMeters: 300,
+            remainingStepCount: 4,
+            isCompletelyOffRoute: true
+        ))
+        #expect(!lotCloserMoving.arrived)
+        #expect(lotCloserMoving.suppressRerouting)
+        let lotTooFast = detector.evaluate(.init(
+            coordinate: offsetNorth(of: dest, meters: 75),
+            timestamp: t0.addingTimeInterval(6),
+            reportedSpeedMetersPerSecond: 10,
+            remainingRouteDistanceMeters: 300,
+            remainingStepCount: 4,
+            isCompletelyOffRoute: true
+        ))
+        #expect(!lotTooFast.suppressRerouting)
+        #expect(!detector.evaluate(.init(
+            coordinate: offsetNorth(of: dest, meters: 75),
+            timestamp: t0.addingTimeInterval(8),
+            reportedSpeedMetersPerSecond: 0.5,
+            remainingRouteDistanceMeters: 300,
+            remainingStepCount: 4,
+            isCompletelyOffRoute: true
+        )).arrived)
+        let lotArrived = detector.evaluate(.init(
+            coordinate: offsetNorth(of: dest, meters: 75),
+            timestamp: t0.addingTimeInterval(15),
+            reportedSpeedMetersPerSecond: 0.5,
+            remainingRouteDistanceMeters: 300,
+            remainingStepCount: 4,
+            isCompletelyOffRoute: true
+        ))
+        #expect(lotArrived.arrived)
+        #expect(lotArrived.reason == .parkingLotDwell)
+
+        // Consecutive-fix speed fallback when reportedSpeedMetersPerSecond is nil.
+        detector.reset()
+        #expect(!detector.evaluate(.init(
+            coordinate: offsetNorth(of: dest, meters: 45),
+            timestamp: t0,
+            reportedSpeedMetersPerSecond: nil,
+            remainingRouteDistanceMeters: 45,
+            remainingStepCount: 1
+        )).arrived)
+        let inferredStop = detector.evaluate(.init(
+            coordinate: offsetNorth(of: dest, meters: 45),
+            timestamp: t0.addingTimeInterval(5),
+            reportedSpeedMetersPerSecond: nil,
+            remainingRouteDistanceMeters: 45,
+            remainingStepCount: 1
+        ))
+        #expect(inferredStop.arrived)
+        #expect(inferredStop.reason == .streetParkDwell)
+
+        // NavigationModel surfaces reroute suppression and triggers arrival cleanly.
+        let place = Place(id: "arrive-smart", name: "Cafe", address: "123 Main St", latitude: dest.latitude, longitude: dest.longitude)
         let model = NavigationModel(destination: place, mode: .driving)
         var firedArrival = false
         model.onArrival = { firedArrival = true }
 
-        #expect(!model.evaluateArrivalIfNeeded(coordinate: outside300m, remainingDistanceMeters: 350))
+        #expect(!model.evaluateArrival(with: .init(
+            coordinate: offsetNorth(of: dest, meters: 45),
+            timestamp: t0,
+            reportedSpeedMetersPerSecond: 4,
+            remainingRouteDistanceMeters: 45,
+            remainingStepCount: 1
+        )))
+        #expect(model.isSuppressingReroutes)
+        #expect(!model.offRoute)
         #expect(!model.arrived)
         #expect(!firedArrival)
 
-        #expect(model.evaluateArrivalIfNeeded(coordinate: within150m))
+        #expect(model.evaluateArrival(with: .init(
+            coordinate: offsetNorth(of: dest, meters: 20),
+            timestamp: t0.addingTimeInterval(5),
+            reportedSpeedMetersPerSecond: 2,
+            remainingRouteDistanceMeters: 20,
+            remainingStepCount: 1
+        )))
         #expect(model.arrived)
         #expect(!model.isPreparing)
+        #expect(!model.isSuppressingReroutes)
         #expect(firedArrival)
         model.stop()
     }

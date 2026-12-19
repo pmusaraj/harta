@@ -25,6 +25,21 @@ struct NavigationBannerView: View {
                     .foregroundStyle(.white)
                     .accessibilityIdentifier("navigation.instruction")
             }
+            if model.arrived {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(model.destination.name)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.92))
+                    if !model.destination.address.isEmpty {
+                        Text(model.destination.address)
+                            .font(.footnote)
+                            .foregroundStyle(.white.opacity(0.8))
+                    }
+                    Text("Ending shortly")
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.7))
+                }
+            }
             if model.rerouting {
                 Label("Finding a new route…", systemImage: "arrow.triangle.turn.up.right.diamond")
                     .foregroundStyle(.white.opacity(0.88))

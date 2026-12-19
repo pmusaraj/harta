@@ -116,6 +116,7 @@
 		A9157F257A6E451C5B5CC3E7 /* NearbyChargersSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0597DC74238D8809CC0CB6 /* NearbyChargersSheet.swift */; };
 		A978A25922D5304C508BAB53 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F4354F6818F42E4B5EDEF577 /* Assets.xcassets */; };
 		A9CCD8A2C7D67656CE3008B7 /* TransitKind.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB6C9509C1C80920CC4EA0A4 /* TransitKind.swift */; };
+		A9E8F902412E0DCA97053C11 /* ArrivalDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A4EA25578AA2B0537D47B24 /* ArrivalDetector.swift */; };
 		AA23ACA0BDAFFBBA23BE2547 /* FluidAudio in Frameworks */ = {isa = PBXBuildFile; productRef = 1457AF337AAB77F75CEA401A /* FluidAudio */; };
 		AB30F0523BA269E26593DEA1 /* VoiceModelSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 423FBC2646427A37D8061233 /* VoiceModelSettings.swift */; };
 		ACAE5878F52AFD367BE86D64 /* SavedPlaceIconCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78BE03A1C181FB8363EA529A /* SavedPlaceIconCell.swift */; };
@@ -295,6 +296,7 @@
 		933FDC409EDB00471143BDF2 /* EVAvailabilityModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EVAvailabilityModel.swift; sourceTree = "<group>"; };
 		94D272366F667589E7BC7851 /* SharingAppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharingAppDelegate.swift; sourceTree = "<group>"; };
 		968906B0778F4544BF49AFD7 /* VoiceCommandError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceCommandError.swift; sourceTree = "<group>"; };
+		9A4EA25578AA2B0537D47B24 /* ArrivalDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArrivalDetector.swift; sourceTree = "<group>"; };
 		9A5C32ABA2C35A7EFD75F25C /* MapCanvas.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapCanvas.swift; sourceTree = "<group>"; };
 		9A62A76C85B3E8822679076E /* AppConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppConfiguration.swift; sourceTree = "<group>"; };
 		9A9958E05BBAA1AD55A4F23D /* SymbolCatalog.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = SymbolCatalog.json; sourceTree = "<group>"; };
@@ -637,6 +639,7 @@
 		CCCA4446731F877D56B7C989 /* Navigation */ = {
 			isa = PBXGroup;
 			children = (
+				9A4EA25578AA2B0537D47B24 /* ArrivalDetector.swift */,
 				F83A22BDA200E3CF222B3FD7 /* NavigationBannerView.swift */,
 				7E21E272D904C77710773717 /* NavigationControlsBar.swift */,
 				ADCD34163008E7055900B8FE /* NavigationLocationProvider.swift */,
@@ -943,6 +946,7 @@
 				FA8A0FED0B9AFB43A1FD50B6 /* AppConfiguration.swift in Sources */,
 				C92CC36A7EBD8972F3DA9F5A /* AppleSpeechTranscriber.swift in Sources */,
 				AE70F8B7E13A9DFB4A4E0785 /* AppleVoiceCommandExtractor.swift in Sources */,
+				A9E8F902412E0DCA97053C11 /* ArrivalDetector.swift in Sources */,
 				983068EAD62944CB837B7CE8 /* BasicVoiceCommandParser.swift in Sources */,
 				519EB2DB8E53350B6BC2BBFE /* CarPlayDashboardSceneDelegate.swift in Sources */,
 				DBE6858347301D9467974597 /* CarPlayMapViewController.swift in Sources */,

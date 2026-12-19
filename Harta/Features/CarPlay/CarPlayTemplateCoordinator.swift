@@ -799,7 +799,9 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
             var arrivedEvent: NavigationSession.ArrivalEvent?
             if let activeID = currentCarPlayNavigationID {
                 if let event = navigationSession.lastArrival, event.navigationID == activeID {
-                    arrivedEvent = event
+                    if shownArrivalBannerForID != activeID {
+                        arrivedEvent = event
+                    }
                     activeCPNavigationSession?.finishTrip()
                 } else {
                     activeCPNavigationSession?.cancelTrip()
@@ -824,6 +826,24 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
             }
             if let arrivedEvent {
                 presentArrivalAlert(for: arrivedEvent.destination)
+            }
+            return
+        }
+
+        if nav.arrived {
+            autoRecenterTask?.cancel()
+            autoRecenterTask = nil
+            mapController.setNavigating(false)
+            updateMapButtons(isNavigating: false)
+            updateBarButtons(isNavigating: false, isMuted: true, isEVLayerEnabled: isEVLayerEnabled)
+            if shownArrivalBannerForID != nav.id {
+                shownArrivalBannerForID = nav.id
+                activeCPNavigationSession?.finishTrip()
+                activeCPNavigationSession = nil
+                presentArrivalAlert(for: nav.destination)
+            }
+            if let fix = locationService.fix {
+                mapController.updateUserLocation(fix.coordinate)
             }
             return
         }
@@ -868,16 +888,6 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
         }
 
         guard let session = activeCPNavigationSession else { return }
-
-        if nav.arrived {
-            if shownArrivalBannerForID != nav.id {
-                shownArrivalBannerForID = nav.id
-                session.finishTrip()
-                activeCPNavigationSession = nil
-                presentArrivalAlert(for: nav.destination)
-            }
-            return
-        }
 
         if nav.rerouting {
             session.pauseTrip(for: .rerouting, description: "Recalculating route…")
@@ -927,14 +937,18 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
     }
 
     private func presentArrivalAlert(for destination: Place) {
-        let done = CPAlertAction(title: "OK", style: .default) { _ in }
+        let done = CPAlertAction(title: "Done", style: .default) { [weak self] _ in
+            if self?.navigationSession.activeNavigation?.arrived == true {
+                self?.navigationSession.stop()
+            }
+        }
         let alert = CPNavigationAlert(
             titleVariants: ["Arrived at \(destination.name)"],
             subtitleVariants: destination.address.isEmpty ? nil : [destination.address],
             image: symbolImage("flag.checkered"),
             primaryAction: done,
             secondaryAction: nil,
-            duration: 5
+            duration: 10
         )
         rootMapTemplate.present(navigationAlert: alert, animated: true)
     }

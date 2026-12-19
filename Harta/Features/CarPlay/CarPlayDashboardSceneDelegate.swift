@@ -87,6 +87,7 @@ final class CarPlayDashboardSceneDelegate: UIResponder, CPTemplateApplicationDas
         _ = FamilyMapStore.shared.activeStore.places
         if let nav = navigationSession.activeNavigation {
             _ = nav.id
+            _ = nav.arrived
             _ = nav.coordinate?.latitude
             _ = nav.coordinate?.longitude
             _ = nav.course
@@ -101,7 +102,7 @@ final class CarPlayDashboardSceneDelegate: UIResponder, CPTemplateApplicationDas
         syncShortcutButtons()
         guard let mapController else { return }
 
-        guard let nav = navigationSession.activeNavigation else {
+        guard let nav = navigationSession.activeNavigation, !nav.arrived else {
             if lastSyncedNavigating {
                 lastSyncedNavigating = false
                 mapController.showRoute(nil, fitBounds: false)

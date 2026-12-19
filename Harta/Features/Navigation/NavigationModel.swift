@@ -2,7 +2,32 @@ import CoreLocation
 @preconcurrency import FerrostarCore
 import FerrostarCoreFFI
 import Observation
+import os
 import UIKit
+
+private final class NavigationCoreDelegate: FerrostarCoreDelegate, @unchecked Sendable {
+    private let suppressionLock = OSAllocatedUnfairLock(initialState: false)
+
+    var suppressesRerouting: Bool {
+        get { suppressionLock.withLock { $0 } }
+        set { suppressionLock.withLock { $0 = newValue } }
+    }
+
+    func core(_ core: FerrostarCore, didStartWith route: FerrostarCoreFFI.Route) {}
+
+    func core(
+        _ core: FerrostarCore,
+        correctiveActionForDeviation deviation: DeviationKind,
+        remainingWaypoints waypoints: [Waypoint]
+    ) -> CorrectiveAction {
+        suppressesRerouting ? .doNothing : .getNewRoutes(waypoints: waypoints)
+    }
+
+    func core(_ core: FerrostarCore, loadedAlternateRoutes routes: [FerrostarCoreFFI.Route]) {
+        guard !suppressesRerouting, let route = routes.first else { return }
+        try? core.startNavigation(route: route)
+    }
+}
 
 @MainActor @Observable
 final class NavigationModel: Identifiable {
@@ -17,11 +42,14 @@ final class NavigationModel: Identifiable {
     private(set) var isPreparing = true
     private(set) var arrived = false
     private(set) var isMuted: Bool
+    private(set) var isSuppressingReroutes = false
     @ObservationIgnored private let preferences: UserDefaults
     private(set) var errorMessage: String?
     private(set) var gpsMessage: String?
     var followsLocation = true
     @ObservationIgnored var onArrival: (@MainActor () -> Void)?
+    @ObservationIgnored private var arrivalDetector: ArrivalDetector
+    @ObservationIgnored private let coreDelegate = NavigationCoreDelegate()
     @ObservationIgnored private var core: FerrostarCore?
     @ObservationIgnored private var provider: NavigationLocationProvider?
     @ObservationIgnored private var stateTask: Task<Void, Never>?
@@ -42,6 +70,7 @@ final class NavigationModel: Identifiable {
         self.destination = destination
         self.mode = mode
         self.preferences = preferences
+        self.arrivalDetector = ArrivalDetector(destination: destination.coordinate, mode: mode)
         isMuted = !preferences.bool(forKey: "navigationVoiceEnabled")
     }
 
@@ -83,7 +112,7 @@ final class NavigationModel: Identifiable {
     }
     var rerouting: Bool { state?.isCalculatingNewRoute == true }
     var offRoute: Bool {
-        guard let deviation = state?.currentDeviation else { return false }
+        guard !arrived, !isSuppressingReroutes, let deviation = state?.currentDeviation else { return false }
         if case .deviation = deviation { return true }
         return false
     }
@@ -133,26 +162,15 @@ final class NavigationModel: Identifiable {
         return "\((meters / 1000).formatted(.number.precision(.fractionLength(1)))) km"
     }
 
-    nonisolated static let arrivalDistanceThresholdMeters: Double = 200
-
-    nonisolated static func isWithinArrivalDistance(
-        coordinate: CLLocationCoordinate2D?,
-        destination: CLLocationCoordinate2D,
-        remainingDistanceMeters: Double? = nil,
-        thresholdMeters: Double = arrivalDistanceThresholdMeters
-    ) -> Bool {
-        if let remainingDistanceMeters, remainingDistanceMeters.isFinite, remainingDistanceMeters >= 0,
-           remainingDistanceMeters <= thresholdMeters {
-            return true
+    nonisolated static func rawUserLocation(from tripState: TripState) -> UserLocation? {
+        switch tripState {
+        case let .idle(userLocation):
+            userLocation
+        case let .complete(userLocation, _):
+            userLocation
+        case let .navigating(_, userLocation, _, _, _, _, _, _, _, _, _):
+            userLocation
         }
-        guard let coordinate,
-              CLLocationCoordinate2DIsValid(coordinate),
-              CLLocationCoordinate2DIsValid(destination) else {
-            return false
-        }
-        let current = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
-        let target = CLLocation(latitude: destination.latitude, longitude: destination.longitude)
-        return current.distance(from: target) <= thresholdMeters
     }
 
     nonisolated static func angularDifference(_ a: CLLocationDirection, _ b: CLLocationDirection) -> CLLocationDirection {
@@ -217,7 +235,9 @@ final class NavigationModel: Identifiable {
         completedSegmentIndex = 0
         completedSegmentFraction = 0
         directions.clear()
-        isPreparing = true; arrived = false; errorMessage = nil; gpsMessage = nil
+        isPreparing = true; arrived = false; isSuppressingReroutes = false; errorMessage = nil; gpsMessage = nil
+        coreDelegate.suppressesRerouting = false
+        arrivalDetector.reset()
         lastFixAt = nil; state = nil; course = nil; followsLocation = true
         map.focus(on: destination)
         let token = generation
@@ -235,7 +255,6 @@ final class NavigationModel: Identifiable {
             if let degrees = fix.courseOverGround?.degrees {
                 self.course = CLLocationDirection(degrees)
             }
-            if self.evaluateArrivalIfNeeded(coordinate: nextCoordinate) { return }
             if self.core == nil && !self.requestingRoute { self.prepare(from: fix, token: token) }
         }
         location.startUpdating()
@@ -294,6 +313,7 @@ final class NavigationModel: Identifiable {
                         spokenInstructionObserver: .initAVSpeechSynthesizer(isMuted: isMuted)
                     )
                 }
+                engine.delegate = coreDelegate
                 engine.minimumTimeBeforeRecalculation = 15
                 engine.minimumMovementBeforeRecalculation = 15
                 let waypoint = Waypoint(coordinate: GeographicCoordinate(lat: destination.latitude, lng: destination.longitude), kind: .break)
@@ -360,13 +380,35 @@ final class NavigationModel: Identifiable {
                         self.updateDrivingTrajectoryProgress(at: nextCoordinate)
                     }
                 }
+                let isCompletelyOffRoute: Bool
+                if case let .deviation(kind) = state.currentDeviation, case .completelyOffRoute = kind {
+                    isCompletelyOffRoute = true
+                } else {
+                    isCompletelyOffRoute = false
+                }
+                let engineCompleted: Bool
                 if case .complete = state.tripState {
-                    self.completeArrival()
-                    return
-                } else if self.evaluateArrivalIfNeeded(
-                    coordinate: self.coordinate,
-                    remainingDistanceMeters: state.currentProgress?.distanceRemaining
-                ) {
+                    engineCompleted = true
+                } else {
+                    engineCompleted = false
+                }
+                if let arrivalFix = Self.rawUserLocation(from: state.tripState) ?? state.preferredUserLocation {
+                    let sample = ArrivalDetector.Sample(
+                        coordinate: arrivalFix.coordinates.clLocationCoordinate2D,
+                        timestamp: arrivalFix.timestamp,
+                        horizontalAccuracyMeters: arrivalFix.horizontalAccuracy,
+                        reportedSpeedMetersPerSecond: arrivalFix.speed?.value,
+                        remainingRouteDistanceMeters: state.currentProgress?.distanceRemaining,
+                        remainingStepCount: state.remainingSteps?.count,
+                        routeEndCoordinate: state.routeGeometry.last?.clLocationCoordinate2D,
+                        isCompletelyOffRoute: isCompletelyOffRoute,
+                        engineCompleted: engineCompleted
+                    )
+                    if self.evaluateArrival(with: sample) {
+                        return
+                    }
+                } else if engineCompleted {
+                    self.completeArrival(spokenByEngine: true)
                     return
                 }
                 if !self.offRoute && !self.rerouting { self.errorMessage = nil }
@@ -386,11 +428,21 @@ final class NavigationModel: Identifiable {
         }
     }
     static func configuration(mode: TravelMode) -> SwiftNavigationControllerConfig {
-        SwiftNavigationControllerConfig(
-            waypointAdvance: .waypointWithinRange(20),
+        let waypointRange: Double = switch mode {
+        case .driving: 25
+        case .cycling: 20
+        case .walking: 15
+        }
+        let arrivalCondition: StepAdvanceCondition = switch mode {
+        case .driving: stepAdvanceDistanceToEndOfStep(distance: 25, minimumHorizontalAccuracy: 35)
+        case .cycling: stepAdvanceDistanceToEndOfStep(distance: 20, minimumHorizontalAccuracy: 30)
+        case .walking: stepAdvanceDistanceToEndOfStep(distance: 15, minimumHorizontalAccuracy: 25)
+        }
+        return SwiftNavigationControllerConfig(
+            waypointAdvance: .waypointWithinRange(waypointRange),
             stepAdvanceCondition: stepAdvanceDistanceEntryAndExit(distanceToEndOfStep: mode == .driving ? 30 : 15,
                                                                 distanceAfterEndOfStep: 5, minimumHorizontalAccuracy: 30),
-            arrivalStepAdvanceCondition: stepAdvanceDistanceToEndOfStep(distance: 15, minimumHorizontalAccuracy: 25),
+            arrivalStepAdvanceCondition: arrivalCondition,
             routeDeviationTracking: .staticThreshold(minimumHorizontalAccuracy: 30, maxAcceptableDeviation: 40),
             snappedLocationCourseFiltering: .snapToRoute)
     }
@@ -428,27 +480,41 @@ final class NavigationModel: Identifiable {
         }
     }
     @discardableResult
-    func evaluateArrivalIfNeeded(coordinate: CLLocationCoordinate2D?, remainingDistanceMeters: Double? = nil) -> Bool {
+    func evaluateArrival(with sample: ArrivalDetector.Sample) -> Bool {
         guard !arrived else { return true }
-        guard Self.isWithinArrivalDistance(
-            coordinate: coordinate,
-            destination: destination.coordinate,
-            remainingDistanceMeters: remainingDistanceMeters
-        ) else {
-            return false
-        }
-        completeArrival()
+        let evaluation = arrivalDetector.evaluate(sample)
+        isSuppressingReroutes = evaluation.suppressRerouting
+        coreDelegate.suppressesRerouting = evaluation.suppressRerouting
+        guard evaluation.arrived else { return false }
+        completeArrival(spokenByEngine: evaluation.reason == .engineComplete)
         return true
     }
 
-    private func completeArrival() {
+    private func completeArrival(spokenByEngine: Bool) {
         guard !arrived else { return }
         arrived = true
         isPreparing = false
+        isSuppressingReroutes = false
+        coreDelegate.suppressesRerouting = false
+        errorMessage = nil
+        gpsMessage = nil
         updateDrivingTrajectoryProgress(at: coordinate, arrived: true)
-        core?.stopNavigation()
-        core = nil
-        finishTracking()
+        stateTask?.cancel(); stateTask = nil
+        routeUpdatesTask?.cancel(); routeUpdatesTask = nil
+        routeTask?.cancel(); routeTask = nil
+        watchdog?.cancel(); watchdog = nil
+        provider?.stopUpdating()
+        if ownsIdleTimer { UIApplication.shared.isIdleTimerDisabled = previousIdleTimerDisabled; ownsIdleTimer = false }
+        if !spokenByEngine, !isMuted, let observer = core?.spokenInstructionObserver {
+            observer.spokenInstructionTriggered(
+                SpokenInstruction(
+                    text: "You have arrived at \(destination.name).",
+                    ssml: nil,
+                    triggerDistanceBeforeManeuver: 0,
+                    utteranceId: UUID()
+                )
+            )
+        }
         onArrival?()
     }
 
@@ -464,6 +530,9 @@ final class NavigationModel: Identifiable {
         hasCenteredNavigationCamera = false
         completedSegmentIndex = 0
         completedSegmentFraction = 0
+        isSuppressingReroutes = false
+        coreDelegate.suppressesRerouting = false
+        arrivalDetector.reset()
         generation = UUID()
         stateTask?.cancel(); stateTask = nil
         routeUpdatesTask?.cancel(); routeUpdatesTask = nil

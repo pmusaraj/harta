@@ -10,9 +10,11 @@ final class NavigationSession {
     }
 
     static let shared = NavigationSession()
+    static let defaultArrivalBannerDuration: Duration = .seconds(10)
 
     private(set) var activeNavigation: NavigationModel?
     private(set) var lastArrival: ArrivalEvent?
+    @ObservationIgnored private var arrivalDismissTask: Task<Void, Never>?
 
     var isNavigating: Bool { activeNavigation != nil }
 
@@ -22,14 +24,15 @@ final class NavigationSession {
     func start(
         destination: Place,
         mode: TravelMode,
-        preferences: UserDefaults = .standard
+        preferences: UserDefaults = .standard,
+        arrivalBannerDuration: Duration = NavigationSession.defaultArrivalBannerDuration
     ) -> NavigationModel {
-        activeNavigation?.stop()
+        stop()
         lastArrival = nil
         let model = NavigationModel(destination: destination, mode: mode, preferences: preferences)
         model.onArrival = { [weak self, weak model] in
             guard let self, let model else { return }
-            self.handleArrival(for: model)
+            self.handleArrival(for: model, dismissAfter: arrivalBannerDuration)
         }
         activeNavigation = model
         model.start()
@@ -37,13 +40,25 @@ final class NavigationSession {
     }
 
     func stop() {
+        arrivalDismissTask?.cancel()
+        arrivalDismissTask = nil
         activeNavigation?.stop()
         activeNavigation = nil
     }
 
-    private func handleArrival(for model: NavigationModel) {
+    private func handleArrival(for model: NavigationModel, dismissAfter duration: Duration) {
         guard activeNavigation === model else { return }
-        lastArrival = ArrivalEvent(navigationID: model.id, destination: model.destination)
-        stop()
+        let arrivedID = model.id
+        lastArrival = ArrivalEvent(navigationID: arrivedID, destination: model.destination)
+        arrivalDismissTask?.cancel()
+        arrivalDismissTask = Task { @MainActor [weak self] in
+            do {
+                try await Task.sleep(for: duration)
+            } catch {
+                return
+            }
+            guard let self, self.activeNavigation?.id == arrivedID else { return }
+            self.stop()
+        }
     }
 }

@@ -209,24 +209,53 @@ struct CarPlayTests {
     }
 
     @MainActor
-    @Test func navigationSessionAutoEndsWithin200MetresAndRecordsArrival() {
+    @Test(.timeLimit(.minutes(1))) func navigationSessionShowsBriefArrivedBannerThenAutoDismisses() async throws {
         let session = NavigationSession.shared
         session.stop()
         defer { session.stop() }
 
-        let dest = Place(id: "carplay-200m", name: "Destination", address: "123 Main", latitude: 45.5000, longitude: -73.5700)
-        let nav = session.start(destination: dest, mode: .driving)
+        let dest = Place(id: "carplay-arrival", name: "Destination", address: "123 Main", latitude: 45.5000, longitude: -73.5700)
+        let nav = session.start(destination: dest, mode: .driving, arrivalBannerDuration: .milliseconds(60))
         #expect(session.isNavigating)
         #expect(session.lastArrival == nil)
 
-        #expect(!nav.evaluateArrivalIfNeeded(coordinate: CLLocationCoordinate2D(latitude: 45.5030, longitude: -73.5700), remainingDistanceMeters: 350))
+        #expect(!nav.evaluateArrival(with: .init(
+            coordinate: CLLocationCoordinate2D(latitude: 45.50135, longitude: -73.5700),
+            reportedSpeedMetersPerSecond: 6,
+            remainingRouteDistanceMeters: 150,
+            remainingStepCount: 1
+        )))
+        #expect(!nav.arrived)
         #expect(session.isNavigating)
+        #expect(session.lastArrival == nil)
 
-        #expect(nav.evaluateArrivalIfNeeded(coordinate: CLLocationCoordinate2D(latitude: 45.5012, longitude: -73.5700), remainingDistanceMeters: 180))
+        #expect(nav.evaluateArrival(with: .init(
+            coordinate: CLLocationCoordinate2D(latitude: 45.50018, longitude: -73.5700),
+            reportedSpeedMetersPerSecond: 4,
+            remainingRouteDistanceMeters: 20,
+            remainingStepCount: 1
+        )))
         #expect(nav.arrived)
+        #expect(session.isNavigating)
+        #expect(session.lastArrival == NavigationSession.ArrivalEvent(navigationID: nav.id, destination: dest))
+
+        try await Task.sleep(for: .milliseconds(120))
         #expect(!session.isNavigating)
         #expect(session.activeNavigation == nil)
         #expect(session.lastArrival == NavigationSession.ArrivalEvent(navigationID: nav.id, destination: dest))
+
+        // Early manual dismissal while arrived stops cleanly.
+        let second = session.start(destination: dest, mode: .driving, arrivalBannerDuration: .seconds(5))
+        #expect(second.evaluateArrival(with: .init(
+            coordinate: CLLocationCoordinate2D(latitude: 45.50018, longitude: -73.5700),
+            reportedSpeedMetersPerSecond: 4,
+            remainingRouteDistanceMeters: 20,
+            remainingStepCount: 1
+        )))
+        #expect(session.isNavigating)
+        session.stop()
+        #expect(!session.isNavigating)
+        #expect(session.activeNavigation == nil)
     }
 
     @MainActor
@@ -236,10 +265,31 @@ struct CarPlayTests {
         let inactive = CarPlayNavigationFormatting.evToggleBarButtonImage(isActive: false)
         let active = CarPlayNavigationFormatting.evToggleBarButtonImage(isActive: true)
         #expect(inactive.cgImage != nil || inactive.isSymbolImage)
-        #expect(active.cgImage != nil)
+        #expect(inactive.renderingMode == .alwaysTemplate)
+        let cgImage = try #require(active.cgImage)
         #expect(active.size == CGSize(width: 28, height: 28))
-        #expect(active.renderingMode == .alwaysOriginal)
+        #expect(active.renderingMode == .alwaysTemplate)
         #expect(try #require(inactive.pngData()) != #require(active.pngData()))
+
+        let width = cgImage.width
+        let height = cgImage.height
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let context = try #require(CGContext(
+            data: &pixels,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: width * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+        var opaqueCount = 0
+        for index in stride(from: 3, to: pixels.count, by: 4) where pixels[index] > 128 {
+            opaqueCount += 1
+        }
+        let opaqueFraction = Double(opaqueCount) / Double(width * height)
+        #expect(opaqueFraction > 0.10 && opaqueFraction < 0.55)
     }
 
     @Test func parsesCarPlayDashboardLaunchURLs() throws {

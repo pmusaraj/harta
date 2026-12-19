@@ -20,9 +20,6 @@ struct NavigationScreen: View {
                 NavigationControlsBar(model: model, onEnd: end)
             }
             .task { model.startIfNeeded() }
-            .onChange(of: model.arrived) { _, arrived in
-                if arrived { end() }
-            }
             .interactiveDismissDisabled()
     }
 

@@ -225,18 +225,21 @@ enum CarPlayNavigationFormatting {
     static func evToggleBarButtonImage(isActive: Bool) -> UIImage {
         if !isActive {
             let config = UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold)
-            return UIImage(systemName: "ev.charger", withConfiguration: config) ?? UIImage()
+            return UIImage(systemName: "ev.charger", withConfiguration: config)?
+                .withRenderingMode(.alwaysTemplate) ?? UIImage()
         }
 
         let size = CGSize(width: 28, height: 28)
         let image = UIGraphicsImageRenderer(size: size).image { _ in
-            HartaColors.accentUI.setFill()
-            UIBezierPath(ovalIn: CGRect(origin: .zero, size: size)).fill()
+            UIColor.black.setStroke()
+            let ring = UIBezierPath(ovalIn: CGRect(origin: .zero, size: size).insetBy(dx: 1.5, dy: 1.5))
+            ring.lineWidth = 2
+            ring.stroke()
 
-            let config = UIImage.SymbolConfiguration(pointSize: 14, weight: .semibold)
+            let config = UIImage.SymbolConfiguration(pointSize: 13, weight: .semibold)
             if let icon = UIImage(systemName: "ev.charger.fill", withConfiguration: config)?
-                .withTintColor(.white, renderingMode: .alwaysOriginal) {
-                let maxSide: CGFloat = 18
+                .withTintColor(.black, renderingMode: .alwaysOriginal) {
+                let maxSide: CGFloat = 16
                 let scale = min(1, maxSide / max(icon.size.width, icon.size.height))
                 let iconSize = CGSize(width: icon.size.width * scale, height: icon.size.height * scale)
                 icon.draw(in: CGRect(
@@ -247,7 +250,7 @@ enum CarPlayNavigationFormatting {
                 ))
             }
         }
-        return image.withRenderingMode(.alwaysOriginal)
+        return image.withRenderingMode(.alwaysTemplate)
     }
 
     static func evStationStatusImage(for station: EVStationAvailability) -> UIImage {
