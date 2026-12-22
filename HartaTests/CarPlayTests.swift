@@ -402,4 +402,176 @@ struct CarPlayTests {
         #expect(phoneConfig.name == "Default")
         #expect(phoneConfig.delegateClass === SharingSceneDelegate.self)
     }
+
+    @Test func carPlayKeyboardLimitationPolicyHidesSearchAndRedirectsToVoice() {
+        #expect(CarPlayNavigationFormatting.showsKeyboardSearchButton(isKeyboardLimited: false))
+        #expect(!CarPlayNavigationFormatting.showsKeyboardSearchButton(isKeyboardLimited: true))
+        #expect(CarPlayNavigationFormatting.effectiveSearchAction(isKeyboardLimited: false) == .search)
+        #expect(CarPlayNavigationFormatting.effectiveSearchAction(isKeyboardLimited: true) == .voice)
+    }
+
+    @MainActor
+    @Test func carPlayCoordinatorConformsToSessionAndSearchLifecycleDelegates() {
+        #expect(CarPlayTemplateCoordinator.conforms(to: CPSessionConfigurationDelegate.self))
+        #expect(CarPlayTemplateCoordinator.instancesRespond(to: #selector(CPSessionConfigurationDelegate.sessionConfiguration(_:limitedUserInterfacesChanged:))))
+        #expect(CarPlayTemplateCoordinator.instancesRespond(to: #selector(CPInterfaceControllerDelegate.templateWillDisappear(_:animated:))))
+        #expect(CarPlayTemplateCoordinator.instancesRespond(to: #selector(CPInterfaceControllerDelegate.templateDidDisappear(_:animated:))))
+        #expect(CarPlayTemplateCoordinator.instancesRespond(to: #selector(CPInterfaceControllerDelegate.templateDidAppear(_:animated:))))
+        #expect(CarPlayTemplateCoordinator.instancesRespond(to: #selector(CPSearchTemplateDelegate.searchTemplateSearchButtonPressed(_:))))
+    }
+
+    @Test func compactDistanceFormatsMetricAndImperial() {
+        let metricLocale = Locale(identifier: "en_CA")
+        #expect(CarPlayNavigationFormatting.compactDistance(3, locale: metricLocale) == "0 m")
+        #expect(CarPlayNavigationFormatting.compactDistance(339, locale: metricLocale) == "340 m")
+        #expect(CarPlayNavigationFormatting.compactDistance(1_247, locale: metricLocale) == "1.2 km")
+        #expect(CarPlayNavigationFormatting.compactDistance(24_800, locale: metricLocale) == "25 km")
+        #expect(CarPlayNavigationFormatting.compactDistance(.nan, locale: metricLocale) == nil)
+        #expect(CarPlayNavigationFormatting.compactDistance(-10, locale: metricLocale) == nil)
+
+        let imperialLocale = Locale(identifier: "en_US")
+        #expect(CarPlayNavigationFormatting.compactDistance(106.7, locale: imperialLocale) == "350 ft")
+        #expect(CarPlayNavigationFormatting.compactDistance(643.7, locale: imperialLocale) == "0.4 mi")
+        #expect(CarPlayNavigationFormatting.compactDistance(40_233.6, locale: imperialLocale) == "25 mi")
+    }
+
+    @Test func formatsSameCityAndCrossCityCarPlaySearchSubtitles() {
+        let metricLocale = Locale(identifier: "en_CA")
+        let origin = CLLocationCoordinate2D(latitude: 45.5019, longitude: -73.5674)
+
+        let olimpico1 = Place(
+            id: "osm:1",
+            name: "Café Olimpico",
+            address: "Café Olimpico, 1333 Boulevard Robert-Bourassa, Montreal, QC, Canada",
+            latitude: 45.5049,
+            longitude: -73.5674,
+            streetAddress: "1333 Boulevard Robert-Bourassa",
+            neighbourhood: "Downtown Montreal",
+            locality: "Montreal"
+        )
+        let olimpico2 = Place(
+            id: "osm:2",
+            name: "Café Olimpico",
+            address: "Café Olimpico, 419 Rue Saint-Vincent, Montreal, QC, Canada",
+            latitude: 45.5082,
+            longitude: -73.5535,
+            streetAddress: "419 Rue Saint-Vincent",
+            neighbourhood: "Vieux Montréal",
+            locality: "Montreal"
+        )
+        let starbucksNoStreet = Place(
+            id: "osm:3",
+            name: "Starbucks",
+            address: "Bay Street Corridor, Montreal, QC, Canada",
+            latitude: 45.5050,
+            longitude: -73.5700,
+            streetAddress: nil,
+            neighbourhood: "Bay Street Corridor",
+            locality: "Montreal"
+        )
+        let ruePeel = Place(
+            id: "osm:4",
+            name: "Rue Peel",
+            address: "Downtown Montreal, Montreal, QC, Canada",
+            latitude: 45.5000,
+            longitude: -73.5740,
+            streetAddress: "Rue Peel",
+            neighbourhood: "Downtown Montreal",
+            locality: "Montreal"
+        )
+
+        let sameCityEntries: [CarPlayNavigationFormatting.CarPlaySearchEntry] = [
+            .place(olimpico1),
+            .place(olimpico2),
+            .place(starbucksNoStreet),
+            .place(ruePeel),
+        ]
+        let sameCitySubtitles = CarPlayNavigationFormatting.searchSubtitles(for: sameCityEntries, origin: origin, locale: metricLocale)
+        // 1333 Boulevard Robert-Bourassa (30) + Downtown Montreal (17) > 40 -> street only
+        #expect(sameCitySubtitles[0].hasSuffix("· 1333 Boulevard Robert-Bourassa"))
+        // 419 Rue Saint-Vincent (21) + Vieux Montréal (14) <= 40 -> street, neighbourhood
+        #expect(sameCitySubtitles[1].hasSuffix("· 419 Rue Saint-Vincent, Vieux Montréal"))
+        // No street -> neighbourhood fallback
+        #expect(sameCitySubtitles[2].hasSuffix("· Bay Street Corridor"))
+        // Street equals name -> omit duplicate street, show neighbourhood
+        #expect(sameCitySubtitles[3].hasSuffix("· Downtown Montreal"))
+
+        // Cross-city entries with identical locality name in different regions are not same city.
+        let ottawaON = Place(
+            id: "city:on",
+            name: "Ottawa",
+            address: "Ontario, Canada",
+            latitude: 45.4215,
+            longitude: -75.6972,
+            streetAddress: nil,
+            neighbourhood: nil,
+            locality: "Ottawa"
+        )
+        let ottawaIL = Place(
+            id: "city:il",
+            name: "Ottawa",
+            address: "Illinois, USA",
+            latitude: 41.3456,
+            longitude: -88.8426,
+            streetAddress: nil,
+            neighbourhood: nil,
+            locality: "Ottawa"
+        )
+        let crossCityEntries: [CarPlayNavigationFormatting.CarPlaySearchEntry] = [.place(ottawaON), .place(ottawaIL)]
+        #expect(CarPlayNavigationFormatting.sameCityKeys(in: crossCityEntries).isEmpty)
+        let crossCitySubtitles = CarPlayNavigationFormatting.searchSubtitles(for: crossCityEntries, origin: origin, locale: metricLocale)
+        #expect(crossCitySubtitles[0].hasSuffix("· Ontario, Canada"))
+        #expect(crossCitySubtitles[1].hasSuffix("· Illinois, USA"))
+
+        // Mixed list: only Montreal suggestions need detail resolution.
+        let mtlSuggestion1 = PlaceSuggestion(id: "s1", name: "Starbucks", address: "Montreal, QC, Canada", distanceMeters: 250)
+        let mtlSuggestion2 = PlaceSuggestion(id: "s2", name: "Starbucks", address: "Montreal, QC, Canada", distanceMeters: 600)
+        let ottawaSuggestion = PlaceSuggestion(id: "s3", name: "Starbucks", address: "Ottawa, ON, Canada", distanceMeters: 165_000)
+        let needsDetails = CarPlayNavigationFormatting.suggestionsNeedingDetails(
+            suggestions: [mtlSuggestion1, ottawaSuggestion, mtlSuggestion2],
+            savedPlaces: []
+        )
+        #expect(needsDetails.map(\.id) == ["s1", "s2"])
+
+        let mixedEntries: [CarPlayNavigationFormatting.CarPlaySearchEntry] = [
+            .place(olimpico2),
+            .place(ottawaON),
+            .place(olimpico1),
+        ]
+        let mixedSubtitles = CarPlayNavigationFormatting.searchSubtitles(for: mixedEntries, origin: origin, locale: metricLocale)
+        #expect(mixedSubtitles[0].hasSuffix("· 419 Rue Saint-Vincent, Vieux Montréal"))
+        #expect(mixedSubtitles[1].hasSuffix("· Ontario, Canada"))
+        #expect(mixedSubtitles[2].hasSuffix("· 1333 Boulevard Robert-Bourassa"))
+
+        // Saved place in same city shows "Saved · " prefix and strips redundant leading place name.
+        let savedCafe = Place(
+            id: "saved:1",
+            name: "Café Olimpico",
+            address: "Café Olimpico, 124 Rue Saint-Viateur Ouest, Montreal, QC, Canada",
+            latitude: 45.5236,
+            longitude: -73.5994
+        )
+        let savedEntries: [CarPlayNavigationFormatting.CarPlaySearchEntry] = [.saved(savedCafe), .place(olimpico2)]
+        let savedSubtitles = CarPlayNavigationFormatting.searchSubtitles(for: savedEntries, origin: origin, locale: metricLocale)
+        #expect(savedSubtitles[0].hasPrefix("Saved · "))
+        #expect(savedSubtitles[0].hasSuffix("· 124 Rue Saint-Viateur Ouest"))
+        #expect(!savedSubtitles[0].contains("Café Olimpico"))
+
+        let savedOnly = CarPlayNavigationFormatting.savedPlaceSubtitle(for: savedCafe, origin: origin, locale: metricLocale)
+        #expect(!savedOnly.contains("Café Olimpico"))
+        #expect(savedOnly.contains("124 Rue Saint-Viateur Ouest"))
+    }
+
+    @Test func deduplicatesSavedAndOnlineSearchEntriesByIDAndProximity() {
+        let saved = Place(id: "saved:1", name: "Café Olimpico", address: "124 Rue Saint-Viateur Ouest, Montreal, QC", latitude: 45.5236, longitude: -73.5994)
+        let sameID = Place(id: "saved:1", name: "Café Olimpico Duplicate ID", address: "Montreal", latitude: 45.6, longitude: -73.7)
+        let nearbySameName = Place(id: "osm:near", name: "Cafe Olimpico", address: "124 Rue Saint-Viateur Ouest, Montreal, QC", latitude: 45.5238, longitude: -73.5995)
+        let distinctLocation = Place(id: "osm:other", name: "Café Olimpico", address: "419 Rue Saint-Vincent, Montreal, QC", latitude: 45.5082, longitude: -73.5535)
+
+        let deduplicated = CarPlayNavigationFormatting.deduplicateSearchEntries(
+            saved: [saved],
+            online: [.place(sameID), .place(nearbySameName), .place(distinctLocation)]
+        )
+        #expect(deduplicated.map(\.id) == ["saved:1", "osm:other"])
+    }
 }

@@ -1391,7 +1391,7 @@
 			repositoryURL = "https://github.com/FluidInference/FluidAudio";
 			requirement = {
 				kind = exactVersion;
-				version = 0.18.6;
+				version = 0.18.8;
 			};
 		};
 		8BF434F71D8EB5D156F5C59B /* XCRemoteSwiftPackageReference "ferrostar" */ = {

@@ -6,10 +6,21 @@ import UIKit
 
 /// Coordinates CarPlay templates, search, EV chargers, trip previews, and turn-by-turn sessions.
 @MainActor
-final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearchTemplateDelegate, CPInterfaceControllerDelegate {
+final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearchTemplateDelegate, CPInterfaceControllerDelegate, CPSessionConfigurationDelegate {
+    private struct BarButtonsState: Equatable {
+        let isNavigating: Bool
+        let isMuted: Bool
+        let isEVLayerEnabled: Bool
+        let isKeyboardLimited: Bool
+    }
+
     private weak var interfaceController: CPInterfaceController?
     private let mapController: CarPlayMapViewController
     private let rootMapTemplate = CPMapTemplate()
+    private var sessionConfiguration: CPSessionConfiguration?
+    private var isKeyboardLimited: Bool {
+        sessionConfiguration?.limitedUserInterfaces.contains(.keyboard) ?? false
+    }
     private let locationService = LocationService()
     private let searchService: any PlaceSearching
     private let routeService: any RouteProviding
@@ -21,6 +32,19 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
 
     private var activeCPNavigationSession: CPNavigationSession?
     private var activeVoiceTemplate: CPVoiceControlTemplate?
+    private weak var activeSearchTemplate: CPSearchTemplate?
+    private var activeSearchRequestID: UUID?
+    private var pendingSearchCompletion: (([CPListItem]) -> Void)?
+    private var currentSearchText = ""
+    private var lastSearchEntries: [CarPlayNavigationFormatting.CarPlaySearchEntry] = []
+    private var lastSearchQuery = ""
+    private weak var activeSearchResultsTemplate: CPListTemplate?
+    private var searchResultsTask: Task<Void, Never>?
+    private var isPoppingSearchTemplate = false
+    private var maxSearchListItems: Int {
+        let limit = CPListTemplate.maximumItemCount
+        return limit > 0 ? min(12, limit) : 12
+    }
     private var currentCarPlayNavigationID: UUID?
     private var lastSyncedManeuverKey = ""
     private var shownArrivalBannerForID: UUID?
@@ -28,7 +52,7 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
     private var isEVLayerEnabled = false
     private var lastEVRequestCoordinate: CLLocationCoordinate2D?
     private var lastMapButtonsNavigating: Bool?
-    private var lastBarButtonsState: (Bool, Bool, Bool)?
+    private var lastBarButtonsState: BarButtonsState?
 
     private var searchTask: Task<Void, Never>?
     private var previewTask: Task<Void, Never>?
@@ -57,6 +81,7 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
 
     func start() {
         interfaceController?.delegate = self
+        sessionConfiguration = CPSessionConfiguration(delegate: self)
         rootMapTemplate.mapDelegate = self
         rootMapTemplate.guidanceBackgroundColor = HartaColors.carPlayGuidanceBackground
         rootMapTemplate.automaticallyHidesNavigationBar = navigationSession.isNavigating
@@ -76,8 +101,8 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
 
     func stop() {
         cancelVoiceSearch(dismissTemplate: false)
-        searchTask?.cancel()
-        searchTask = nil
+        cancelSearchState(detachDelegate: true)
+        cancelSearchResultsLoading()
         previewTask?.cancel()
         previewTask = nil
         evAvailability.clear()
@@ -87,6 +112,8 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
         autoRecenterTask?.cancel()
         autoRecenterTask = nil
         activeCPNavigationSession = nil
+        sessionConfiguration?.delegate = nil
+        sessionConfiguration = nil
         locationService.stop()
         interfaceController?.delegate = nil
         rootMapTemplate.mapDelegate = nil
@@ -94,12 +121,8 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
     }
 
     func handleLaunchAction(_ action: CarPlayNavigationFormatting.CarPlayLaunchAction) {
-        let runAction: @MainActor () -> Void = { [weak self] in
+        let performAction: @MainActor () -> Void = { [weak self] in
             guard let self else { return }
-            self.cancelVoiceSearch(dismissTemplate: false)
-            if (self.interfaceController?.templates.count ?? 0) > 1 {
-                self.interfaceController?.popToRootTemplate(animated: false) { _, _ in }
-            }
             switch action {
             case .voice:
                 self.presentVoiceSearch()
@@ -107,6 +130,21 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
                 self.presentSearch()
             case .navigate:
                 break
+            }
+        }
+        let runAction: @MainActor () -> Void = { [weak self] in
+            guard let self else { return }
+            self.cancelVoiceSearch(dismissTemplate: false)
+            self.cancelSearchState(detachDelegate: true)
+            self.cancelSearchResultsLoading()
+            if (self.interfaceController?.templates.count ?? 0) > 1 {
+                self.interfaceController?.popToRootTemplate(animated: false) { _, _ in
+                    Task { @MainActor in
+                        performAction()
+                    }
+                }
+            } else {
+                performAction()
             }
         }
         if interfaceController?.presentedTemplate != nil {
@@ -117,6 +155,22 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
             }
         } else {
             runAction()
+        }
+    }
+
+    // MARK: - CPSessionConfigurationDelegate
+
+    func sessionConfiguration(
+        _ sessionConfiguration: CPSessionConfiguration,
+        limitedUserInterfacesChanged limitedUserInterfaces: CPLimitableUserInterface
+    ) {
+        updateBarButtons(
+            isNavigating: navigationSession.isNavigating,
+            isMuted: navigationSession.activeNavigation?.isMuted ?? true,
+            isEVLayerEnabled: isEVLayerEnabled
+        )
+        if limitedUserInterfaces.contains(.keyboard) {
+            dismissSearchForKeyboardLimitation()
         }
     }
 
@@ -170,10 +224,16 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
     }
 
     private func updateBarButtons(isNavigating: Bool, isMuted: Bool, isEVLayerEnabled: Bool) {
-        if let lastBarButtonsState, lastBarButtonsState == (isNavigating, isMuted, isEVLayerEnabled) {
+        let state = BarButtonsState(
+            isNavigating: isNavigating,
+            isMuted: isMuted,
+            isEVLayerEnabled: isEVLayerEnabled,
+            isKeyboardLimited: isKeyboardLimited
+        )
+        if lastBarButtonsState == state {
             return
         }
-        lastBarButtonsState = (isNavigating, isMuted, isEVLayerEnabled)
+        lastBarButtonsState = state
         rootMapTemplate.automaticallyHidesNavigationBar = isNavigating
 
         if isNavigating {
@@ -201,12 +261,16 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
         let voiceButton = CPBarButton(image: symbolImage("mic.fill") ?? UIImage()) { [weak self] _ in
             self?.presentVoiceSearch()
         }
-        let searchButton = CPBarButton(image: symbolImage("magnifyingglass") ?? UIImage()) { [weak self] _ in
-            self?.presentSearch()
+        var trailingButtons: [CPBarButton] = [voiceButton]
+        if CarPlayNavigationFormatting.showsKeyboardSearchButton(isKeyboardLimited: state.isKeyboardLimited) {
+            let searchButton = CPBarButton(image: symbolImage("magnifyingglass") ?? UIImage()) { [weak self] _ in
+                self?.presentSearch()
+            }
+            trailingButtons.append(searchButton)
         }
 
         rootMapTemplate.leadingNavigationBarButtons = [savedButton, chargersButton]
-        rootMapTemplate.trailingNavigationBarButtons = [voiceButton, searchButton]
+        rootMapTemplate.trailingNavigationBarButtons = trailingButtons
     }
 
     private func symbolImage(_ name: String) -> UIImage? {
@@ -216,25 +280,33 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
     // MARK: - Saved Places
 
     private func presentSavedPlaces() {
-        let savedPlaces = FamilyMapStore.shared.activeStore.places
+        let origin = bestOriginCoordinate()
+        let savedPlaces = Array(FamilyMapStore.shared.activeStore.places.prefix(maxSearchListItems))
         let items: [CPListItem] = savedPlaces.map { place in
             let item = CPListItem(
                 text: place.name,
-                detailText: place.address.isEmpty ? place.coordinateLabel : place.address
+                detailText: CarPlayNavigationFormatting.savedPlaceSubtitle(for: place, origin: origin)
             )
             item.accessoryType = .disclosureIndicator
             item.handler = { [weak self] _, completion in
-                self?.interfaceController?.popToRootTemplate(animated: true) { _, _ in }
-                self?.previewRoute(to: place)
                 completion()
+                guard let self else { return }
+                if (self.interfaceController?.templates.count ?? 0) > 1 {
+                    self.interfaceController?.popToRootTemplate(animated: true) { [weak self] _, _ in
+                        Task { @MainActor [weak self] in
+                            self?.previewRoute(to: place)
+                        }
+                    }
+                } else {
+                    self.previewRoute(to: place)
+                }
             }
             return item
         }
 
         let emptyHint = items.isEmpty
-            ? [CPListItem(text: "No saved places", detailText: "Save destinations in Harta on iPhone.")]
+            ? [makeStatusItem(title: "No saved places", detail: "Save destinations in Harta on iPhone.")]
             : items
-        emptyHint.forEach { if items.isEmpty { $0.isEnabled = false } }
 
         let title = FamilyMapStore.shared.showingFamily ? "Shared Map" : "Saved"
         let template = CPListTemplate(title: title, sections: [CPListSection(items: emptyHint)])
@@ -278,10 +350,213 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
 
     // MARK: - Search
 
+    private func completePendingSearch(with items: [CPListItem], for requestID: UUID? = nil) {
+        if let requestID, activeSearchRequestID != requestID {
+            return
+        }
+        let completion = pendingSearchCompletion
+        pendingSearchCompletion = nil
+        activeSearchRequestID = nil
+        completion?(items)
+    }
+
+    private func cancelSearchState(detachDelegate: Bool) {
+        searchTask?.cancel()
+        searchTask = nil
+        completePendingSearch(with: [])
+        lastSearchEntries = []
+        lastSearchQuery = ""
+        if detachDelegate {
+            currentSearchText = ""
+            activeSearchTemplate?.delegate = nil
+            activeSearchTemplate = nil
+        }
+    }
+
+    private func cancelSearchResultsLoading() {
+        searchResultsTask?.cancel()
+        searchResultsTask = nil
+        activeSearchResultsTemplate = nil
+    }
+
+    private func matchingSavedPlaces(for query: String) -> [Place] {
+        Array(
+            FamilyMapStore.shared.activeStore.places.filter {
+                $0.name.localizedCaseInsensitiveContains(query)
+                    || $0.address.localizedCaseInsensitiveContains(query)
+            }
+            .prefix(4)
+        )
+    }
+
+    private func fetchSearchEntries(
+        query: String,
+        savedMatches: [Place],
+        origin: CLLocationCoordinate2D
+    ) async throws -> [CarPlayNavigationFormatting.CarPlaySearchEntry] {
+        let suggestions = try await searchService.suggestions(
+            query: query,
+            latitude: origin.latitude,
+            longitude: origin.longitude
+        )
+        try Task.checkCancellation()
+
+        let onlineEntries: [CarPlayNavigationFormatting.CarPlaySearchEntry]
+        if suggestions.isEmpty {
+            let places = try await searchService.search(
+                query: query,
+                latitude: origin.latitude,
+                longitude: origin.longitude
+            )
+            try Task.checkCancellation()
+            onlineEntries = places.map(CarPlayNavigationFormatting.CarPlaySearchEntry.place)
+        } else {
+            let toResolve = CarPlayNavigationFormatting.suggestionsNeedingDetails(
+                suggestions: suggestions,
+                savedPlaces: savedMatches,
+                limit: 6
+            )
+            let resolvedByID: [String: Place]
+            if toResolve.isEmpty {
+                resolvedByID = [:]
+            } else {
+                let resolved = (try? await searchService.resolve(toResolve)) ?? []
+                try Task.checkCancellation()
+                resolvedByID = Dictionary(resolved.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            }
+            onlineEntries = suggestions.map { suggestion in
+                if let resolved = resolvedByID[suggestion.id] {
+                    .place(resolved)
+                } else {
+                    .suggestion(suggestion)
+                }
+            }
+        }
+
+        let deduplicated = CarPlayNavigationFormatting.deduplicateSearchEntries(
+            saved: savedMatches,
+            online: onlineEntries
+        )
+        return Array(deduplicated.prefix(maxSearchListItems))
+    }
+
+    private func makeSearchTemplateItems(
+        from entries: [CarPlayNavigationFormatting.CarPlaySearchEntry],
+        origin: CLLocationCoordinate2D
+    ) -> [CPListItem] {
+        let subtitles = CarPlayNavigationFormatting.searchSubtitles(for: entries, origin: origin)
+        return zip(entries, subtitles).map { entry, subtitle in
+            let item = CPListItem(text: entry.name, detailText: subtitle)
+            switch entry {
+            case .saved(let place), .place(let place):
+                item.userInfo = place
+            case .suggestion(let suggestion):
+                item.userInfo = suggestion
+            }
+            return item
+        }
+    }
+
+    private func makeListTemplateItems(
+        from entries: [CarPlayNavigationFormatting.CarPlaySearchEntry],
+        origin: CLLocationCoordinate2D
+    ) -> [CPListItem] {
+        let subtitles = CarPlayNavigationFormatting.searchSubtitles(for: entries, origin: origin)
+        return zip(entries, subtitles).map { entry, subtitle in
+            let item = CPListItem(text: entry.name, detailText: subtitle)
+            item.accessoryType = .disclosureIndicator
+            switch entry {
+            case .saved(let place), .place(let place):
+                item.handler = { [weak self] _, completion in
+                    completion()
+                    guard let self else { return }
+                    if (self.interfaceController?.templates.count ?? 0) > 1 {
+                        self.interfaceController?.popToRootTemplate(animated: true) { [weak self] _, _ in
+                            Task { @MainActor [weak self] in
+                                self?.previewRoute(to: place)
+                            }
+                        }
+                    } else {
+                        self.previewRoute(to: place)
+                    }
+                }
+            case .suggestion(let suggestion):
+                item.handler = { [weak self] _, completion in
+                    guard let self else {
+                        completion()
+                        return
+                    }
+                    self.resolveAndPreview(suggestion, completion: completion)
+                }
+            }
+            return item
+        }
+    }
+
+    private func makeStatusItem(title: String, detail: String? = nil) -> CPListItem {
+        let item = CPListItem(text: title, detailText: detail)
+        item.isEnabled = false
+        return item
+    }
+
+    private func pushAfterPoppingSearch(_ template: CPListTemplate) {
+        activeSearchResultsTemplate = template
+        if (interfaceController?.templates.count ?? 0) > 1 {
+            interfaceController?.popToRootTemplate(animated: false) { [weak self] success, _ in
+                Task { @MainActor [weak self] in
+                    guard let self, self.activeSearchResultsTemplate === template else { return }
+                    if success || (self.interfaceController?.templates.count ?? 0) <= 1 {
+                        self.interfaceController?.pushTemplate(template, animated: true) { _, _ in }
+                    }
+                }
+            }
+        } else {
+            interfaceController?.pushTemplate(template, animated: true) { _, _ in }
+        }
+    }
+
+    private func dismissSearchForKeyboardLimitation() {
+        let hasSearchOnStack = activeSearchTemplate != nil
+            || (interfaceController?.templates.contains(where: { $0 is CPSearchTemplate }) ?? false)
+        cancelSearchState(detachDelegate: true)
+        guard hasSearchOnStack,
+              !isPoppingSearchTemplate,
+              let interfaceController,
+              interfaceController.templates.count > 1 else {
+            return
+        }
+        isPoppingSearchTemplate = true
+        interfaceController.popToRootTemplate(animated: true) { [weak self] _, _ in
+            Task { @MainActor [weak self] in
+                self?.isPoppingSearchTemplate = false
+            }
+        }
+    }
+
     private func presentSearch() {
+        if CarPlayNavigationFormatting.effectiveSearchAction(isKeyboardLimited: isKeyboardLimited) == .voice {
+            presentVoiceSearch()
+            return
+        }
+        guard activeSearchTemplate == nil,
+              !(interfaceController?.topTemplate is CPSearchTemplate),
+              interfaceController?.presentedTemplate == nil,
+              !isPoppingSearchTemplate else {
+            return
+        }
         let searchTemplate = CPSearchTemplate()
         searchTemplate.delegate = self
-        interfaceController?.pushTemplate(searchTemplate, animated: true) { _, _ in }
+        activeSearchTemplate = searchTemplate
+        interfaceController?.pushTemplate(searchTemplate, animated: true) { [weak self] success, _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.activeSearchTemplate === searchTemplate else { return }
+                if !success {
+                    self.cancelSearchState(detachDelegate: true)
+                } else if self.isKeyboardLimited {
+                    self.dismissSearchForKeyboardLimitation()
+                }
+            }
+        }
     }
 
     func searchTemplate(
@@ -290,66 +565,80 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
         completionHandler: @escaping ([CPListItem]) -> Void
     ) {
         searchTask?.cancel()
+        searchTask = nil
+        completePendingSearch(with: [])
+
+        guard !isKeyboardLimited, activeSearchTemplate === searchTemplate else {
+            completionHandler([])
+            if isKeyboardLimited {
+                dismissSearchForKeyboardLimitation()
+            }
+            return
+        }
+
+        currentSearchText = searchText
         let trimmed = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.count >= 2 else {
+            lastSearchEntries = []
+            lastSearchQuery = ""
             completionHandler([])
             return
         }
 
-        let bias = bestOriginCoordinate()
-        let savedMatches = FamilyMapStore.shared.activeStore.places.filter {
-            $0.name.localizedCaseInsensitiveContains(trimmed)
-                || $0.address.localizedCaseInsensitiveContains(trimmed)
+        let origin = bestOriginCoordinate()
+        let savedMatches = matchingSavedPlaces(for: trimmed)
+        if trimmed.count == 2 {
+            let entries = savedMatches.map(CarPlayNavigationFormatting.CarPlaySearchEntry.saved)
+            lastSearchEntries = entries
+            lastSearchQuery = ""
+            completionHandler(makeSearchTemplateItems(from: entries, origin: origin))
+            return
         }
 
-        let capturedSearchService = searchService
-        searchTask = Task {
+        let requestID = UUID()
+        activeSearchRequestID = requestID
+        pendingSearchCompletion = completionHandler
+
+        searchTask = Task { @MainActor [weak self] in
             do {
-                try await Task.sleep(for: .milliseconds(250))
+                try await Task.sleep(for: .milliseconds(350))
             } catch {
-                completionHandler([])
+                self?.completePendingSearch(with: [], for: requestID)
                 return
             }
-            guard !Task.isCancelled else {
-                completionHandler([])
+            guard let self,
+                  !Task.isCancelled,
+                  !self.isKeyboardLimited,
+                  self.activeSearchTemplate === searchTemplate else {
+                self?.completePendingSearch(with: [], for: requestID)
                 return
             }
 
-            var items: [CPListItem] = savedMatches.prefix(4).map { place in
-                let item = CPListItem(
-                    text: place.name,
-                    detailText: place.address.isEmpty ? "Saved place" : place.address
+            let entries: [CarPlayNavigationFormatting.CarPlaySearchEntry]
+            do {
+                entries = try await self.fetchSearchEntries(
+                    query: trimmed,
+                    savedMatches: savedMatches,
+                    origin: origin
                 )
-                item.userInfo = place
-                return item
+            } catch is CancellationError {
+                self.completePendingSearch(with: [], for: requestID)
+                return
+            } catch {
+                entries = savedMatches.map(CarPlayNavigationFormatting.CarPlaySearchEntry.saved)
             }
 
-            if trimmed.count >= 3 {
-                do {
-                    let suggestions = try await capturedSearchService.suggestions(
-                        query: trimmed,
-                        latitude: bias.latitude,
-                        longitude: bias.longitude
-                    )
-                    guard !Task.isCancelled else {
-                        completionHandler([])
-                        return
-                    }
-                    let existingIDs = Set(savedMatches.map(\.id))
-                    for suggestion in suggestions where !existingIDs.contains(suggestion.id) {
-                        let item = CPListItem(text: suggestion.name, detailText: suggestion.address)
-                        item.userInfo = suggestion
-                        items.append(item)
-                    }
-                } catch is CancellationError {
-                    completionHandler([])
-                    return
-                } catch {
-                    // Preserve local saved matches even if network search fails.
-                }
+            guard !Task.isCancelled,
+                  !self.isKeyboardLimited,
+                  self.activeSearchTemplate === searchTemplate else {
+                self.completePendingSearch(with: [], for: requestID)
+                return
             }
 
-            completionHandler(Array(items.prefix(12)))
+            self.lastSearchEntries = entries
+            self.lastSearchQuery = trimmed
+            let items = self.makeSearchTemplateItems(from: entries, origin: origin)
+            self.completePendingSearch(with: items, for: requestID)
         }
     }
 
@@ -358,10 +647,20 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
         selectedResult item: CPListItem,
         completionHandler: @escaping () -> Void
     ) {
+        cancelSearchState(detachDelegate: false)
+
         if let place = item.userInfo as? Place {
-            interfaceController?.popToRootTemplate(animated: true) { _, _ in }
-            previewRoute(to: place)
             completionHandler()
+            cancelSearchState(detachDelegate: true)
+            if (interfaceController?.templates.count ?? 0) > 1 {
+                interfaceController?.popToRootTemplate(animated: true) { [weak self] _, _ in
+                    Task { @MainActor [weak self] in
+                        self?.previewRoute(to: place)
+                    }
+                }
+            } else {
+                previewRoute(to: place)
+            }
             return
         }
 
@@ -387,29 +686,119 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
                     completion()
                     return
                 }
-                self.interfaceController?.popToRootTemplate(animated: true) { _, _ in }
-                self.previewRoute(to: resolved)
                 completion()
+                self.cancelSearchState(detachDelegate: true)
+                if (self.interfaceController?.templates.count ?? 0) > 1 {
+                    self.interfaceController?.popToRootTemplate(animated: true) { [weak self] _, _ in
+                        Task { @MainActor [weak self] in
+                            self?.previewRoute(to: resolved)
+                        }
+                    }
+                } else {
+                    self.previewRoute(to: resolved)
+                }
             } catch is CancellationError {
                 completion()
             } catch {
                 completion()
-                if !Task.isCancelled {
-                    self.presentAlert(title: "Place Unavailable", message: error.localizedDescription)
+                guard !Task.isCancelled else { return }
+                let message = error.localizedDescription
+                if (self.interfaceController?.templates.count ?? 0) > 1 {
+                    self.cancelSearchState(detachDelegate: true)
+                    self.interfaceController?.popToRootTemplate(animated: true) { [weak self] _, _ in
+                        Task { @MainActor [weak self] in
+                            self?.presentAlert(title: "Place Unavailable", message: message)
+                        }
+                    }
+                } else {
+                    self.presentAlert(title: "Place Unavailable", message: message)
                 }
             }
         }
     }
 
     func searchTemplateSearchButtonPressed(_ searchTemplate: CPSearchTemplate) {
-        // Results stream as the user edits text.
+        if isKeyboardLimited {
+            dismissSearchForKeyboardLimitation()
+            return
+        }
+        let query = currentSearchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cachedEntries = lastSearchEntries
+        let cachedQuery = lastSearchQuery
+        cancelSearchState(detachDelegate: true)
+        cancelSearchResultsLoading()
+
+        guard query.count >= 2 else {
+            if (interfaceController?.templates.count ?? 0) > 1 {
+                interfaceController?.popToRootTemplate(animated: true) { _, _ in }
+            }
+            return
+        }
+
+        let origin = bestOriginCoordinate()
+        let matchesCachedQuery = !cachedEntries.isEmpty
+            && CarPlayNavigationFormatting.normalizedSearchKey(cachedQuery) == CarPlayNavigationFormatting.normalizedSearchKey(query)
+        if matchesCachedQuery {
+            let items = makeListTemplateItems(from: cachedEntries, origin: origin)
+            let template = CPListTemplate(title: query, sections: [CPListSection(items: items)])
+            pushAfterPoppingSearch(template)
+            return
+        }
+
+        let savedMatches = matchingSavedPlaces(for: query)
+        let savedEntries = savedMatches.map(CarPlayNavigationFormatting.CarPlaySearchEntry.saved)
+        let initialItems = makeListTemplateItems(from: savedEntries, origin: origin) + [makeStatusItem(title: "Searching…")]
+        let template = CPListTemplate(title: query, sections: [CPListSection(items: initialItems)])
+        pushAfterPoppingSearch(template)
+
+        searchResultsTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let entries = try await self.fetchSearchEntries(
+                    query: query,
+                    savedMatches: savedMatches,
+                    origin: origin
+                )
+                guard self.activeSearchResultsTemplate === template, !Task.isCancelled else { return }
+                let items = entries.isEmpty
+                    ? [self.makeStatusItem(title: "No Places Found", detail: "Try another name or address.")]
+                    : self.makeListTemplateItems(from: entries, origin: origin)
+                template.updateSections([CPListSection(items: items)])
+            } catch is CancellationError {
+                return
+            } catch {
+                guard self.activeSearchResultsTemplate === template, !Task.isCancelled else { return }
+                let items = savedEntries.isEmpty
+                    ? [self.makeStatusItem(title: "Search Unavailable", detail: "Check your connection and try again.")]
+                    : self.makeListTemplateItems(from: savedEntries, origin: origin)
+                template.updateSections([CPListSection(items: items)])
+            }
+        }
     }
 
     // MARK: - Voice Search
 
+    func templateDidAppear(_ aTemplate: CPTemplate, animated: Bool) {
+        if aTemplate is CPSearchTemplate && isKeyboardLimited {
+            dismissSearchForKeyboardLimitation()
+        }
+    }
+
+    func templateWillDisappear(_ aTemplate: CPTemplate, animated: Bool) {
+        if aTemplate is CPSearchTemplate || aTemplate === activeSearchTemplate {
+            cancelSearchState(detachDelegate: false)
+        }
+    }
+
     func templateDidDisappear(_ aTemplate: CPTemplate, animated: Bool) {
         if let activeVoiceTemplate, aTemplate === activeVoiceTemplate {
             cancelVoiceSearch(dismissTemplate: false)
+        }
+        if aTemplate is CPSearchTemplate || aTemplate === activeSearchTemplate {
+            cancelSearchState(detachDelegate: true)
+        }
+        if let activeSearchResultsTemplate, aTemplate === activeSearchResultsTemplate {
+            cancelSearchResultsLoading()
         }
     }
 
@@ -564,34 +953,52 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
     }
 
     private func presentVoiceResults(places: [Place], suggestions: [PlaceSuggestion] = [], title: String) {
-        var items: [CPListItem] = places.map { place in
-            let item = CPListItem(
-                text: place.name,
-                detailText: place.address.isEmpty ? place.coordinateLabel : place.address
-            )
-            item.accessoryType = .disclosureIndicator
-            item.handler = { [weak self] _, completion in
-                self?.interfaceController?.popToRootTemplate(animated: true) { _, _ in }
-                self?.previewRoute(to: place)
-                completion()
-            }
-            return item
-        }
-        let existingIDs = Set(places.map(\.id))
-        for suggestion in suggestions where !existingIDs.contains(suggestion.id) {
-            let item = CPListItem(text: suggestion.name, detailText: suggestion.address)
-            item.accessoryType = .disclosureIndicator
-            item.handler = { [weak self] _, completion in
-                guard let self else {
-                    completion()
-                    return
-                }
-                self.resolveAndPreview(suggestion, completion: completion)
-            }
-            items.append(item)
-        }
-        let template = CPListTemplate(title: title, sections: [CPListSection(items: Array(items.prefix(12)))])
+        cancelSearchResultsLoading()
+        let origin = bestOriginCoordinate()
+        let savedIDs = Set(FamilyMapStore.shared.activeStore.places.map(\.id))
+        let savedPlaces = places.filter { savedIDs.contains($0.id) }
+        let otherPlaces = places.filter { !savedIDs.contains($0.id) }
+        let initialOnline = otherPlaces.map(CarPlayNavigationFormatting.CarPlaySearchEntry.place)
+            + suggestions.map(CarPlayNavigationFormatting.CarPlaySearchEntry.suggestion)
+        let initialEntries = Array(
+            CarPlayNavigationFormatting.deduplicateSearchEntries(saved: savedPlaces, online: initialOnline)
+                .prefix(maxSearchListItems)
+        )
+        let initialItems = makeListTemplateItems(from: initialEntries, origin: origin)
+        let template = CPListTemplate(title: title, sections: [CPListSection(items: initialItems)])
+        activeSearchResultsTemplate = template
         interfaceController?.pushTemplate(template, animated: true) { _, _ in }
+
+        let toResolve = CarPlayNavigationFormatting.suggestionsNeedingDetails(
+            suggestions: suggestions,
+            savedPlaces: places,
+            limit: 6
+        )
+        guard !toResolve.isEmpty else { return }
+
+        searchResultsTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            let resolved = (try? await self.searchService.resolve(toResolve)) ?? []
+            guard self.activeSearchResultsTemplate === template,
+                  !Task.isCancelled,
+                  !resolved.isEmpty else {
+                return
+            }
+            let resolvedByID = Dictionary(resolved.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            let enrichedSuggestions: [CarPlayNavigationFormatting.CarPlaySearchEntry] = suggestions.map { suggestion in
+                if let place = resolvedByID[suggestion.id] {
+                    .place(place)
+                } else {
+                    .suggestion(suggestion)
+                }
+            }
+            let enrichedOnline = otherPlaces.map(CarPlayNavigationFormatting.CarPlaySearchEntry.place) + enrichedSuggestions
+            let enrichedEntries = Array(
+                CarPlayNavigationFormatting.deduplicateSearchEntries(saved: savedPlaces, online: enrichedOnline)
+                    .prefix(self.maxSearchListItems)
+            )
+            template.updateSections([CPListSection(items: self.makeListTemplateItems(from: enrichedEntries, origin: origin))])
+        }
     }
 
     // MARK: - Trip Preview & Active Turn-by-Turn
@@ -929,6 +1336,14 @@ final class CarPlayTemplateCoordinator: NSObject, CPMapTemplateDelegate, CPSearc
     }
 
     private func beginCPNavigationSession(with trip: CPTrip, for nav: NavigationModel) {
+        if activeVoiceTemplate != nil {
+            cancelVoiceSearch(dismissTemplate: true)
+        }
+        cancelSearchResultsLoading()
+        if (interfaceController?.templates.count ?? 0) > 1 {
+            cancelSearchState(detachDelegate: true)
+            interfaceController?.popToRootTemplate(animated: true) { _, _ in }
+        }
         currentCarPlayNavigationID = nav.id
         lastSyncedManeuverKey = ""
         shownArrivalBannerForID = nil

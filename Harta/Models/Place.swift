@@ -10,6 +10,9 @@ struct Place: Identifiable, Codable, Equatable, Sendable {
     // Optional for compatibility with places saved before icon customization.
     var savedIcon: String?
     var savedTint: String?
+    var streetAddress: String?
+    var neighbourhood: String?
+    var locality: String?
 
     var tint: SavedPlaceTint { savedTint.flatMap(SavedPlaceTint.init(rawValue:)) ?? .teal }
 

@@ -5,4 +5,5 @@ struct PlaceSuggestion: Identifiable, Equatable, Sendable {
     let id: String
     let name: String
     let address: String
+    var distanceMeters: Double? = nil
 }

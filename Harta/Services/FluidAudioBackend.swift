@@ -11,6 +11,24 @@ protocol SpeechModelBackend: Sendable {
 }
 
 actor FluidAudioSpeechBackend: SpeechModelBackend {
+    nonisolated static let cohereNanoBaseRequiredModels: Set<String> =
+        ModelNames.CohereTranscribe.requiredModelsNanoWithWordTimestamps.subtracting([
+            ModelNames.CohereTranscribe.alignmentHeadCompiledFile,
+            ModelNames.CohereTranscribe.alignmentTokenizer,
+        ])
+
+    private static let cohereObsoleteFiles: [String] = [
+        ModelNames.CohereTranscribe.encoderCompiledFile,
+        ModelNames.CohereTranscribe.encoderV2CompiledFile,
+        ModelNames.CohereTranscribe.decoderCacheExternalCompiledFile,
+        ModelNames.CohereTranscribe.decoderCacheExternalV2CompiledFile,
+        ModelNames.CohereTranscribe.decoderCacheExternalV3CompiledFile,
+        ModelNames.CohereTranscribe.decoderCacheExternalV4CompiledFile,
+        ModelNames.CohereTranscribe.decoderCacheExternalV5CompiledFile,
+        ModelNames.CohereTranscribe.alignmentHeadCompiledFile,
+        ModelNames.CohereTranscribe.alignmentTokenizer,
+    ]
+
     private let parakeetVersion: AsrModelVersion = .redux
     private let cohereRepo: Repo = .cohereTranscribe2NanoCoreml
     private let cohereModel: CohereAsrConfig.Model = .transcribe2Nano
@@ -66,9 +84,11 @@ actor FluidAudioSpeechBackend: SpeechModelBackend {
             excludeFromBackup(at: AsrModels.defaultCacheDirectory(for: parakeetVersion))
             onProgress(1.0)
         case .cohere:
+            Self.removeObsoleteCohereFiles(at: MLModelConfigurationUtils.defaultModelsDirectory(for: cohereRepo))
             try await ModelHub.download(
                 cohereRepo,
                 to: MLModelConfigurationUtils.defaultModelsDirectory(),
+                variant: "base",
                 progressHandler: { progress in
                     let scaled = min(0.98, max(0, progress.fractionCompleted * 0.98))
                     onProgress(scaled)
@@ -137,7 +157,8 @@ actor FluidAudioSpeechBackend: SpeechModelBackend {
                     decoderDir: repoDir,
                     vocabDir: repoDir,
                     model: cohereModel,
-                    decoderVariant: .v3
+                    decoderVariant: .v5Int8,
+                    wordTimestamps: false
                 )
                 cohereModels = loaded
                 models = loaded
@@ -182,9 +203,18 @@ actor FluidAudioSpeechBackend: SpeechModelBackend {
         try? mutableURL.setResourceValues(values)
     }
 
-    private static func isCohereCacheComplete(at repoDir: URL) -> Bool {
+    nonisolated static func removeObsoleteCohereFiles(at repoDir: URL) {
         let fm = FileManager.default
-        for name in ModelNames.CohereTranscribe.requiredModels {
+        for name in cohereObsoleteFiles {
+            let entryURL = repoDir.appendingPathComponent(name)
+            guard fm.fileExists(atPath: entryURL.path) else { continue }
+            try? fm.removeItem(at: entryURL)
+        }
+    }
+
+    nonisolated static func isCohereCacheComplete(at repoDir: URL) -> Bool {
+        let fm = FileManager.default
+        for name in Self.cohereNanoBaseRequiredModels {
             let entryURL = repoDir.appendingPathComponent(name)
             var isDirectory: ObjCBool = false
             guard fm.fileExists(atPath: entryURL.path, isDirectory: &isDirectory) else {

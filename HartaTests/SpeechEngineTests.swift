@@ -314,4 +314,56 @@ struct SpeechEngineTests {
         }
         #expect(tracker.hasDetectedSpeech)
     }
+
+    @Test func cohereCacheValidationAndLegacyCleanupUseNanoBaseSet() throws {
+        #expect(SpeechEngine.cohere.approximateDownloadSize == "~455 MB")
+
+        let fm = FileManager.default
+        let tempDir = fm.temporaryDirectory.appendingPathComponent("harta-cohere-test-\(UUID().uuidString)")
+        try fm.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: tempDir) }
+
+        func createCompiledBundle(_ name: String) throws {
+            let bundleDir = tempDir.appendingPathComponent(name)
+            try fm.createDirectory(at: bundleDir, withIntermediateDirectories: true)
+            try Data("ok".utf8).write(to: bundleDir.appendingPathComponent("model.mil"))
+        }
+
+        func createFile(_ name: String) throws {
+            try Data("ok".utf8).write(to: tempDir.appendingPathComponent(name))
+        }
+
+        // Empty directory is incomplete.
+        #expect(!FluidAudioSpeechBackend.isCohereCacheComplete(at: tempDir))
+
+        // Legacy 0.18.6 v3 cache is incomplete under 0.18.8 Nano base requirements.
+        try createCompiledBundle("cohere_encoder.mlmodelc")
+        try createCompiledBundle("cohere_decoder_cache_external_v3.mlmodelc")
+        try createFile("vocab.json")
+        #expect(!FluidAudioSpeechBackend.isCohereCacheComplete(at: tempDir))
+
+        // Adding the 0.18.8 Nano base files makes the cache complete.
+        try createCompiledBundle("cohere_encoder_v3.mlmodelc")
+        try createCompiledBundle("cohere_decoder_cache_external_v5_int8.mlmodelc")
+        try createCompiledBundle("cohere_cross_kv.mlmodelc")
+        #expect(FluidAudioSpeechBackend.isCohereCacheComplete(at: tempDir))
+
+        // Any lingering .partial file marks the cache incomplete.
+        let partialURL = tempDir.appendingPathComponent("cohere_cross_kv.mlmodelc/weights.bin.partial")
+        try Data("p".utf8).write(to: partialURL)
+        #expect(!FluidAudioSpeechBackend.isCohereCacheComplete(at: tempDir))
+        try fm.removeItem(at: partialURL)
+        #expect(FluidAudioSpeechBackend.isCohereCacheComplete(at: tempDir))
+
+        // Obsolete files (including alignment head/tokenizer) are cleaned up while keeping base files.
+        try createCompiledBundle("cohere_alignment_head.mlmodelc")
+        try createFile("alignment_tokenizer.json")
+        FluidAudioSpeechBackend.removeObsoleteCohereFiles(at: tempDir)
+
+        #expect(!fm.fileExists(atPath: tempDir.appendingPathComponent("cohere_encoder.mlmodelc").path))
+        #expect(!fm.fileExists(atPath: tempDir.appendingPathComponent("cohere_decoder_cache_external_v3.mlmodelc").path))
+        #expect(!fm.fileExists(atPath: tempDir.appendingPathComponent("cohere_alignment_head.mlmodelc").path))
+        #expect(!fm.fileExists(atPath: tempDir.appendingPathComponent("alignment_tokenizer.json").path))
+        #expect(FluidAudioSpeechBackend.isCohereCacheComplete(at: tempDir))
+    }
 }

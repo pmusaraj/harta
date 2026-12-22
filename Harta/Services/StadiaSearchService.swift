@@ -27,6 +27,15 @@ actor StadiaSearchService: PlaceSearching {
         return place
     }
 
+    func resolve(_ suggestions: [PlaceSuggestion]) async throws -> [Place] {
+        var seen = Set<String>()
+        let uniqueIDs = suggestions.map(\.id).filter { !$0.isEmpty && seen.insert($0).inserted }
+        guard !uniqueIDs.isEmpty else { return [] }
+        let response = try await fetch("place_details", items: [URLQueryItem(name: "ids", value: uniqueIDs.joined(separator: ","))])
+        let byID = Dictionary(response.places.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return uniqueIDs.compactMap { byID[$0] }
+    }
+
     private func searchItems(_ query: String, _ latitude: Double?, _ longitude: Double?) throws -> [URLQueryItem] {
         guard (latitude == nil) == (longitude == nil) else { throw URLError(.badURL) }
         var items = [URLQueryItem(name: "text", value: query.trimmingCharacters(in: .whitespacesAndNewlines)),

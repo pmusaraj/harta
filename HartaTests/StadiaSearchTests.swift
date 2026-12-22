@@ -86,4 +86,93 @@ struct StadiaSearchTests {
         let items = URLComponents(url: try #require(request.url), resolvingAgainstBaseURL: false)?.queryItems ?? []
         #expect(!items.contains { $0.name == "api_key" })
     }
+
+    @Test func decodesDistanceAddressComponentsAndWhosOnFirstContext() throws {
+        let json = """
+        {
+          "features": [
+            {
+              "geometry": { "type": "Point", "coordinates": [-73.5674, 45.5019] },
+              "properties": {
+                "gid": "osm:venue:1",
+                "name": "Café Olimpico",
+                "coarse_location": "Montreal, QC, Canada",
+                "distance": 0.339,
+                "address_components": { "number": "1333", "street": "Boulevard Robert-Bourassa", "postal_code": "H3A 0A1" },
+                "context": {
+                  "whosonfirst": {
+                    "neighbourhood": { "name": "Downtown Montreal" },
+                    "borough": { "name": "Ville-Marie" },
+                    "locality": { "name": "Montreal" },
+                    "region": { "name": "Quebec", "abbreviation": "QC" },
+                    "country": { "name": "Canada", "abbreviation": "CAN" }
+                  }
+                }
+              }
+            }
+          ]
+        }
+        """
+        let response = try JSONDecoder().decode(StadiaResponse.self, from: Data(json.utf8))
+        let suggestion = try #require(response.suggestions.first)
+        #expect(suggestion.address == "Montreal, QC, Canada")
+        #expect(abs((suggestion.distanceMeters ?? 0) - 339) < 0.001)
+
+        let place = try #require(response.places.first)
+        #expect(place.streetAddress == "1333 Boulevard Robert-Bourassa")
+        #expect(place.neighbourhood == "Downtown Montreal")
+        #expect(place.locality == "Montreal")
+        #expect(place.address == "Downtown Montreal, Montreal, QC, Canada")
+    }
+
+    @Test func batchResolveFetchesSinglePlaceDetailsRequestInOriginalOrder() async throws {
+        StadiaTestURLProtocol.requests = []
+        StadiaTestURLProtocol.status = 200
+        StadiaTestURLProtocol.body = """
+        {
+          "features": [
+            {
+              "geometry": { "type": "Point", "coordinates": [-73.55, 45.51] },
+              "properties": {
+                "gid": "osm:2",
+                "name": "Café Olimpico",
+                "coarse_location": "Montreal, QC, Canada",
+                "address_components": { "number": "419", "street": "Rue Saint-Vincent" },
+                "context": { "whosonfirst": { "neighbourhood": { "name": "Vieux Montréal" }, "locality": { "name": "Montreal" } } }
+              }
+            },
+            {
+              "geometry": { "type": "Point", "coordinates": [-73.56, 45.50] },
+              "properties": {
+                "gid": "osm:1",
+                "name": "Café Olimpico",
+                "coarse_location": "Montreal, QC, Canada",
+                "address_components": { "number": "1333", "street": "Boulevard Robert-Bourassa" },
+                "context": { "whosonfirst": { "neighbourhood": { "name": "Downtown Montreal" }, "locality": { "name": "Montreal" } } }
+              }
+            }
+          ]
+        }
+        """
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StadiaTestURLProtocol.self]
+        let session = URLSession(configuration: configuration)
+        defer { session.invalidateAndCancel() }
+        let service = StadiaSearchService(apiKey: "test-key", session: session)
+
+        let suggestions = [
+            PlaceSuggestion(id: "osm:1", name: "Café Olimpico", address: "Montreal, QC, Canada", distanceMeters: 340),
+            PlaceSuggestion(id: "osm:2", name: "Café Olimpico", address: "Montreal, QC, Canada", distanceMeters: 1200),
+            PlaceSuggestion(id: "osm:1", name: "Café Olimpico", address: "Montreal, QC, Canada", distanceMeters: 340),
+        ]
+        let places = try await service.resolve(suggestions)
+        #expect(StadiaTestURLProtocol.requests.count == 1)
+        let requestURL = try #require(StadiaTestURLProtocol.requests.first?.url)
+        #expect(requestURL.path == "/geocoding/v2/place_details")
+        let items = URLComponents(url: requestURL, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        #expect(items.contains(URLQueryItem(name: "ids", value: "osm:1,osm:2")))
+        #expect(places.map(\.id) == ["osm:1", "osm:2"])
+        #expect(places.first?.streetAddress == "1333 Boulevard Robert-Bourassa")
+        #expect(places.last?.neighbourhood == "Vieux Montréal")
+    }
 }

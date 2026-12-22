@@ -24,6 +24,303 @@ enum CarPlayNavigationFormatting {
         }
     }
 
+    static func showsKeyboardSearchButton(isKeyboardLimited: Bool) -> Bool {
+        !isKeyboardLimited
+    }
+
+    static func effectiveSearchAction(isKeyboardLimited: Bool) -> CarPlayLaunchAction {
+        isKeyboardLimited ? .voice : .search
+    }
+
+    enum CarPlaySearchEntry: Equatable, Sendable {
+        case saved(Place)
+        case place(Place)
+        case suggestion(PlaceSuggestion)
+
+        var id: String {
+            switch self {
+            case .saved(let place), .place(let place): place.id
+            case .suggestion(let suggestion): suggestion.id
+            }
+        }
+
+        var name: String {
+            switch self {
+            case .saved(let place), .place(let place): place.name
+            case .suggestion(let suggestion): suggestion.name
+            }
+        }
+    }
+
+    static func compactDistance(_ meters: Double, locale: Locale = .current) -> String? {
+        guard meters.isFinite, meters >= 0 else { return nil }
+        let usesMiles = locale.measurementSystem == .us || locale.measurementSystem == .uk
+        if usesMiles {
+            if meters < 160.934 {
+                let feet = max(50, ((meters / 0.3048) / 50).rounded() * 50)
+                return "\(Int(feet)) ft"
+            }
+            let miles = meters / 1_609.344
+            let style = FloatingPointFormatStyle<Double>.number
+                .precision(.fractionLength(meters < 16_093.44 ? 1 : 0))
+                .grouping(.never)
+                .locale(locale)
+            return "\(miles.formatted(style)) mi"
+        }
+        if meters < 1_000 {
+            if meters < 5 { return "0 m" }
+            let rounded = max(10, (meters / 10).rounded() * 10)
+            return "\(Int(rounded)) m"
+        }
+        let kilometers = meters / 1_000
+        let style = FloatingPointFormatStyle<Double>.number
+            .precision(.fractionLength(meters < 10_000 ? 1 : 0))
+            .grouping(.never)
+            .locale(locale)
+        return "\(kilometers.formatted(style)) km"
+    }
+
+    static func normalizedSearchKey(_ text: String) -> String {
+        text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
+            .trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+            .split(whereSeparator: { $0.isWhitespace })
+            .joined(separator: " ")
+    }
+
+    static func localityKey(for entry: CarPlaySearchEntry) -> String? {
+        switch entry {
+        case .saved(let place), .place(let place):
+            if let locality = trimmedNonEmpty(place.locality) {
+                let key = normalizedSearchKey(locality)
+                let nameKey = normalizedSearchKey(place.name)
+                if !key.isEmpty && (key != nameKey || place.streetAddress != nil || place.neighbourhood != nil) {
+                    return key
+                }
+            }
+            guard let inferred = inferredLocality(from: place.address, placeName: place.name) else { return nil }
+            let key = normalizedSearchKey(inferred)
+            return key.isEmpty ? nil : key
+        case .suggestion(let suggestion):
+            guard let first = suggestion.address.split(separator: ",").first.map(String.init),
+                  let trimmed = trimmedNonEmpty(first) else {
+                return nil
+            }
+            let key = normalizedSearchKey(trimmed)
+            return key.isEmpty ? nil : key
+        }
+    }
+
+    static func sameCityKeys(in entries: [CarPlaySearchEntry]) -> Set<String> {
+        var counts: [String: Int] = [:]
+        for entry in entries {
+            if let key = localityKey(for: entry) {
+                counts[key, default: 0] += 1
+            }
+        }
+        return Set(counts.compactMap { key, count in count >= 2 ? key : nil })
+    }
+
+    static func suggestionsNeedingDetails(
+        suggestions: [PlaceSuggestion],
+        savedPlaces: [Place],
+        limit: Int = 6
+    ) -> [PlaceSuggestion] {
+        guard limit > 0, !suggestions.isEmpty else { return [] }
+        let entries = savedPlaces.map(CarPlaySearchEntry.saved) + suggestions.map(CarPlaySearchEntry.suggestion)
+        let sameCities = sameCityKeys(in: entries)
+        guard !sameCities.isEmpty else { return [] }
+        var result: [PlaceSuggestion] = []
+        for suggestion in suggestions {
+            if let key = localityKey(for: .suggestion(suggestion)), sameCities.contains(key) {
+                result.append(suggestion)
+                if result.count == limit { break }
+            }
+        }
+        return result
+    }
+
+    static func deduplicateSearchEntries(saved: [Place], online: [CarPlaySearchEntry]) -> [CarPlaySearchEntry] {
+        var combined: [CarPlaySearchEntry] = saved.map(CarPlaySearchEntry.saved)
+        var seenIDs = Set(combined.map(\.id))
+
+        for entry in online {
+            if seenIDs.contains(entry.id) { continue }
+            if let candidatePlace = place(from: entry) {
+                let candidateKey = normalizedSearchKey(candidatePlace.name)
+                let candidateLocation = CLLocation(latitude: candidatePlace.latitude, longitude: candidatePlace.longitude)
+                let isDuplicate = combined.contains { existing in
+                    guard let existingPlace = place(from: existing),
+                          normalizedSearchKey(existingPlace.name) == candidateKey else {
+                        return false
+                    }
+                    let existingLocation = CLLocation(latitude: existingPlace.latitude, longitude: existingPlace.longitude)
+                    return existingLocation.distance(from: candidateLocation) < 50
+                }
+                if isDuplicate { continue }
+            }
+            seenIDs.insert(entry.id)
+            combined.append(entry)
+        }
+        return combined
+    }
+
+    static func searchSubtitle(
+        for entry: CarPlaySearchEntry,
+        inSameCity: Bool,
+        origin: CLLocationCoordinate2D?,
+        locale: Locale = .current
+    ) -> String {
+        switch entry {
+        case .saved(let place):
+            let distanceLabel = formattedDistance(from: origin, to: place.coordinate, locale: locale)
+            let locationLabel = formattedPlaceLocation(for: place, inSameCity: inSameCity, fallbackToCoordinates: false)
+            let parts = ["Saved", distanceLabel, locationLabel].compactMap { $0 }.filter { !$0.isEmpty }
+            if parts.count == 1 && distanceLabel == nil && locationLabel.isEmpty {
+                return "Saved place"
+            }
+            return parts.joined(separator: " · ")
+        case .place(let place):
+            let distanceLabel = formattedDistance(from: origin, to: place.coordinate, locale: locale)
+            let locationLabel = formattedPlaceLocation(for: place, inSameCity: inSameCity, fallbackToCoordinates: true)
+            return [distanceLabel, locationLabel].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        case .suggestion(let suggestion):
+            let distanceLabel = suggestion.distanceMeters.flatMap { compactDistance($0, locale: locale) }
+            let address = trimmedNonEmpty(suggestion.address)
+            return [distanceLabel, address].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        }
+    }
+
+    static func searchSubtitles(
+        for entries: [CarPlaySearchEntry],
+        origin: CLLocationCoordinate2D?,
+        locale: Locale = .current
+    ) -> [String] {
+        let sameCities = sameCityKeys(in: entries)
+        return entries.map { entry in
+            let inSameCity = localityKey(for: entry).map(sameCities.contains) ?? false
+            return searchSubtitle(for: entry, inSameCity: inSameCity, origin: origin, locale: locale)
+        }
+    }
+
+    static func savedPlaceSubtitle(
+        for place: Place,
+        origin: CLLocationCoordinate2D?,
+        locale: Locale = .current
+    ) -> String {
+        let distanceLabel = formattedDistance(from: origin, to: place.coordinate, locale: locale)
+        let locationLabel = formattedPlaceLocation(for: place, inSameCity: false, fallbackToCoordinates: true)
+        return [distanceLabel, locationLabel].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    private static func place(from entry: CarPlaySearchEntry) -> Place? {
+        switch entry {
+        case .saved(let place), .place(let place): place
+        case .suggestion: nil
+        }
+    }
+
+    private static func trimmedNonEmpty(_ value: String?) -> String? {
+        guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
+            return nil
+        }
+        return trimmed
+    }
+
+    private static func formattedDistance(
+        from origin: CLLocationCoordinate2D?,
+        to destination: CLLocationCoordinate2D,
+        locale: Locale
+    ) -> String? {
+        guard let origin, CLLocationCoordinate2DIsValid(origin), CLLocationCoordinate2DIsValid(destination) else {
+            return nil
+        }
+        let meters = CLLocation(latitude: origin.latitude, longitude: origin.longitude)
+            .distance(from: CLLocation(latitude: destination.latitude, longitude: destination.longitude))
+        return compactDistance(meters, locale: locale)
+    }
+
+    private static func addressSegments(from address: String, strippingPlaceName placeName: String) -> [String] {
+        var segments = address
+            .split(separator: ",")
+            .compactMap { trimmedNonEmpty(String($0)) }
+        let nameKey = normalizedSearchKey(placeName)
+        if !nameKey.isEmpty, let first = segments.first, normalizedSearchKey(first) == nameKey {
+            segments.removeFirst()
+        }
+        return segments
+    }
+
+    private static func looksLikeStreetSegment(_ segment: String) -> Bool {
+        if segment.contains(where: \.isNumber) { return true }
+        let folded = normalizedSearchKey(segment)
+        let streetPrefixes = ["rue ", "avenue ", "ave ", "boulevard ", "blvd ", "street ", "road ", "chemin "]
+        return streetPrefixes.contains { folded.hasPrefix($0) }
+    }
+
+    private static func inferredLocality(from address: String, placeName: String) -> String? {
+        let segments = addressSegments(from: address, strippingPlaceName: placeName)
+        guard !segments.isEmpty else { return nil }
+        if segments.count >= 2 && looksLikeStreetSegment(segments[0]) {
+            return segments[1]
+        }
+        return segments[0]
+    }
+
+    private static func formattedPlaceLocation(
+        for place: Place,
+        inSameCity: Bool,
+        fallbackToCoordinates: Bool
+    ) -> String {
+        let nameKey = normalizedSearchKey(place.name)
+        let segments = addressSegments(from: place.address, strippingPlaceName: place.name)
+        let cleanedAddress = segments.joined(separator: ", ")
+        let inferredLoc = inferredLocality(from: place.address, placeName: place.name)
+        let locality = trimmedNonEmpty(place.locality)
+        let localityKey = locality.map(normalizedSearchKey)
+
+        var street = trimmedNonEmpty(place.streetAddress)
+        if street == nil, segments.count >= 2 {
+            let candidate = segments[0]
+            let candidateKey = normalizedSearchKey(candidate)
+            let inferredKey = inferredLoc.map(normalizedSearchKey)
+            if candidateKey != inferredKey && (looksLikeStreetSegment(candidate) || (localityKey != nil && candidateKey != localityKey)) {
+                street = candidate
+            }
+        }
+        if let s = street, normalizedSearchKey(s) == nameKey {
+            street = nil
+        }
+
+        var neighbourhood = trimmedNonEmpty(place.neighbourhood)
+        if let n = neighbourhood {
+            let nKey = normalizedSearchKey(n)
+            let sKey = street.map(normalizedSearchKey)
+            if nKey.isEmpty || nKey == nameKey || nKey == sKey || nKey == localityKey {
+                neighbourhood = nil
+            }
+        }
+
+        if inSameCity {
+            if let street, let neighbourhood {
+                return street.count + neighbourhood.count <= 40 ? "\(street), \(neighbourhood)" : street
+            }
+            if let street { return street }
+            if let neighbourhood { return neighbourhood }
+        } else {
+            if let street, let locality, normalizedSearchKey(locality) != normalizedSearchKey(street) {
+                return "\(street), \(locality)"
+            }
+            if let neighbourhood, let locality {
+                return "\(neighbourhood), \(locality)"
+            }
+        }
+
+        if !cleanedAddress.isEmpty {
+            return cleanedAddress
+        }
+        return fallbackToCoordinates ? place.coordinateLabel : ""
+    }
+
     static func dashboardShortcutImage(symbol: String, tint: UIColor = HartaColors.accentUI) -> UIImage {
         let size = CGSize(width: 30, height: 30)
         let image = UIGraphicsImageRenderer(size: size).image { _ in

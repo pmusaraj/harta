@@ -9,7 +9,7 @@ packages:
     exactVersion: 0.57.0
   FluidAudio:
     url: https://github.com/FluidInference/FluidAudio
-    exactVersion: 0.18.6
+    exactVersion: 0.18.8
   MapLibre:
     url: https://github.com/maplibre/maplibre-gl-native-distribution.git
     exactVersion: 6.31.0

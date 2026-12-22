@@ -23,7 +23,7 @@ enum SpeechEngine: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .apple: "Built-in on-device speech recognition. No extra download."
         case .parakeet: "Fast on-device model · 25 European languages · ~220 MB"
-        case .cohere: "Multilingual on-device model · 14 languages with auto-detect · ~505 MB"
+        case .cohere: "Multilingual on-device model · 14 languages with auto-detect · ~455 MB"
         }
     }
 
@@ -31,7 +31,7 @@ enum SpeechEngine: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .apple: nil
         case .parakeet: "~220 MB"
-        case .cohere: "~505 MB"
+        case .cohere: "~455 MB"
         }
     }
 }
